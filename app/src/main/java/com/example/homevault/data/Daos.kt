@@ -1,0 +1,74 @@
+package com.example.homevault.data
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface ItemDao {
+    @Query("SELECT * FROM items ORDER BY name COLLATE NOCASE")
+    fun observeAll(): Flow<List<Item>>
+
+    @Query("SELECT * FROM items WHERE id = :id")
+    fun observe(id: Long): Flow<Item?>
+
+    @Query("SELECT * FROM items WHERE id = :id")
+    suspend fun get(id: Long): Item?
+
+    @Insert
+    suspend fun insert(item: Item): Long
+
+    @Upsert
+    suspend fun upsert(item: Item)
+
+    @Delete
+    suspend fun delete(item: Item)
+}
+
+@Dao
+interface DocumentDao {
+    @Query("SELECT * FROM documents WHERE itemId = :itemId ORDER BY addedAt DESC")
+    fun forItem(itemId: Long): Flow<List<ItemDocument>>
+
+    @Query("SELECT * FROM documents WHERE itemId = :itemId")
+    suspend fun forItemOnce(itemId: Long): List<ItemDocument>
+
+    @Insert
+    suspend fun insert(doc: ItemDocument): Long
+
+    @Delete
+    suspend fun delete(doc: ItemDocument)
+}
+
+@Dao
+interface AmcDao {
+    @Query("SELECT * FROM amcs ORDER BY endDate DESC")
+    fun observeAll(): Flow<List<Amc>>
+
+    @Query("SELECT * FROM amcs WHERE itemId = :itemId ORDER BY endDate DESC")
+    fun forItem(itemId: Long): Flow<List<Amc>>
+
+    @Upsert
+    suspend fun upsert(amc: Amc)
+
+    @Delete
+    suspend fun delete(amc: Amc)
+}
+
+@Dao
+interface ServiceDao {
+    @Query("SELECT * FROM services ORDER BY date DESC")
+    fun observeAll(): Flow<List<ServiceRecord>>
+
+    @Query("SELECT * FROM services WHERE itemId = :itemId ORDER BY date DESC")
+    fun forItem(itemId: Long): Flow<List<ServiceRecord>>
+
+    @Upsert
+    suspend fun upsert(record: ServiceRecord)
+
+    @Delete
+    suspend fun delete(record: ServiceRecord)
+}
