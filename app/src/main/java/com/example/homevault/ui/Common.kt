@@ -129,27 +129,38 @@ val Group.icon: ImageVector
 
 // ---- Expiry status -------------------------------------------------------------------------
 
-data class Status(val text: String, val color: Color)
+enum class Tone { OK, WARN, BAD, MUTED }
+
+/** Status text plus a tone; the colour is picked at draw time so it suits light and dark themes. */
+data class Status(val text: String, val tone: Tone)
+
+val Tone.color: Color
+    @Composable get() = when (this) {
+        Tone.OK -> StatusColors.ok
+        Tone.WARN -> StatusColors.warn
+        Tone.BAD -> StatusColors.bad
+        Tone.MUTED -> StatusColors.muted
+    }
 
 /** "Warranty ends in 5 days", "Policy expired 3 Mar 2025"… worded for the item's category. */
 fun expiryStatus(category: Category, until: Long?, leadDays: Int): Status {
     val noun = category.fields.expiryNoun
-    if (until == null) return Status("No ${noun.lowercase()} date", StatusColors.muted)
+    if (until == null) return Status("No ${noun.lowercase()} date", Tone.MUTED)
     val d = until.daysFromToday()
     return when {
-        d < 0 -> Status("$noun expired ${until.asDate()}", StatusColors.bad)
-        d == 0L -> Status("$noun ends today", StatusColors.warn)
-        d <= leadDays -> Status("$noun ends in $d day${if (d == 1L) "" else "s"}", StatusColors.warn)
-        else -> Status("$noun valid till ${until.asDate()}", StatusColors.ok)
+        d < 0 -> Status("$noun expired ${until.asDate()}", Tone.BAD)
+        d == 0L -> Status("$noun ends today", Tone.WARN)
+        d <= leadDays -> Status("$noun ends in $d day${if (d == 1L) "" else "s"}", Tone.WARN)
+        else -> Status("$noun valid till ${until.asDate()}", Tone.OK)
     }
 }
 
 @Composable
 fun StatusPill(status: Status, modifier: Modifier = Modifier) {
-    Surface(color = status.color.copy(alpha = 0.12f), shape = RoundedCornerShape(50), modifier = modifier) {
+    Surface(color = status.tone.color.copy(alpha = 0.14f), shape = RoundedCornerShape(50), modifier = modifier) {
         Text(
             status.text,
-            color = status.color,
+            color = status.tone.color,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),

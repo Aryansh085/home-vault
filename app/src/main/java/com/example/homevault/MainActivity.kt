@@ -4,7 +4,14 @@ import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.graphics.Color
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.homevault.data.ThemeMode
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,8 +32,23 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) readIntent(intent)
         if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
 
+        val prefs = (application as HomeVaultApp).prefs
         setContent {
-            HomeVaultTheme {
+            val mode by prefs.themeMode.collectAsStateWithLifecycle()
+            val color by prefs.themeColor.collectAsStateWithLifecycle()
+            val pureBlack by prefs.pureBlack.collectAsStateWithLifecycle()
+            val dark = when (mode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            // Status/navigation bar icons follow the app's theme, not just the system setting.
+            DisposableEffect(dark) {
+                val style = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                onDispose {}
+            }
+            HomeVaultTheme(mode = mode, color = color, pureBlack = pureBlack) {
                 HomeVaultNav(openItemId = openItem.value, onOpened = { openItem.value = null })
             }
         }

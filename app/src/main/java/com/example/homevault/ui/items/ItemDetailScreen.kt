@@ -79,6 +79,7 @@ import com.example.homevault.ui.shareFile
 import com.example.homevault.ui.theme.StatusColors
 import com.example.homevault.ui.expiryStatus
 import com.example.homevault.ui.Status
+import com.example.homevault.ui.Tone
 import com.example.homevault.util.asDate
 import com.example.homevault.util.daysFromToday
 import com.example.homevault.util.money
@@ -332,10 +333,10 @@ private fun AmcCard(amc: Amc, isCurrent: Boolean, onClick: () -> Unit) {
     val context = LocalContext.current
     val days = amc.endDate.daysFromToday()
     val status = when {
-        !isCurrent -> Status("Past contract", StatusColors.muted)
-        days < 0 -> Status("Expired ${amc.endDate.relative()}", StatusColors.bad)
-        days <= 30 -> Status("Ends ${amc.endDate.relative()}", StatusColors.warn)
-        else -> Status("Active", StatusColors.ok)
+        !isCurrent -> Status("Past contract", Tone.MUTED)
+        days < 0 -> Status("Expired ${amc.endDate.relative()}", Tone.BAD)
+        days <= 30 -> Status("Ends ${amc.endDate.relative()}", Tone.WARN)
+        else -> Status("Active", Tone.OK)
     }
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {

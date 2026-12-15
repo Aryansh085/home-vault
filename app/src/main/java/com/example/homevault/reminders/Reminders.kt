@@ -33,8 +33,8 @@ object Reminders {
     private const val WORK_DAILY = "due-reminders"
 
     fun createChannel(context: Context) {
-        val channel = NotificationChannel(CHANNEL, "Warranty & service reminders", NotificationManager.IMPORTANCE_DEFAULT)
-            .apply { description = "Warranty expiry, AMC renewals and service due dates" }
+        val channel = NotificationChannel(CHANNEL, "Renewal & expiry reminders", NotificationManager.IMPORTANCE_DEFAULT)
+            .apply { description = "Warranties, insurance renewals, document expiry, AMCs and services" }
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
