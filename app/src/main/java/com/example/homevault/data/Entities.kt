@@ -1,5 +1,6 @@
 package com.example.homevault.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -24,7 +25,12 @@ data class Item(
     val notes: String = "",
     val photoPath: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
+    /** Days before [warrantyUntil] to start reminding; null = the default for its kind, [REMIND_OFF] = never. */
+    val remindDays: Int? = null,
 )
+
+/** A remindDays value meaning "don't remind me about this one". */
+const val REMIND_OFF = -1
 
 enum class DocType(val label: String) {
     INVOICE("Invoice / bill"),
@@ -68,6 +74,8 @@ data class Amc(
     val cost: Double? = null,
     val visitsIncluded: Int? = null,
     val notes: String = "",
+    /** Override for the AMC-end reminder; see [Item.remindDays]. */
+    val remindDays: Int? = null,
 )
 
 /** A service visit or repair. [nextDueDate] drives "service due" reminders. */
@@ -88,4 +96,19 @@ data class ServiceRecord(
     /** Vehicles: odometer reading at this service, and the reading the next one is due at. */
     val odometerKm: Int? = null,
     val nextDueKm: Int? = null,
+    /** Override for the next-service reminder; see [Item.remindDays]. */
+    val remindDays: Int? = null,
+)
+
+/** A free-form note, not tied to any item. */
+@Entity(tableName = "notes")
+data class Note(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val body: String = "",
+    val pinned: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    /** Private: title blurred in lists, content needs the phone's screen lock to open. */
+    @ColumnInfo(defaultValue = "0") val hidden: Boolean = false,
 )

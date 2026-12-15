@@ -59,6 +59,24 @@ interface AmcDao {
 }
 
 @Dao
+interface NoteDao {
+    @Query("SELECT * FROM notes ORDER BY pinned DESC, updatedAt DESC")
+    fun observeAll(): Flow<List<Note>>
+
+    @Query("SELECT * FROM notes WHERE id = :id")
+    suspend fun get(id: Long): Note?
+
+    @Insert
+    suspend fun insert(note: Note): Long
+
+    @Upsert
+    suspend fun upsert(note: Note)
+
+    @Delete
+    suspend fun delete(note: Note)
+}
+
+@Dao
 interface ServiceDao {
     @Query("SELECT * FROM services ORDER BY date DESC")
     fun observeAll(): Flow<List<ServiceRecord>>

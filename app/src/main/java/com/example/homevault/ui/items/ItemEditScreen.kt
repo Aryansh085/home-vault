@@ -66,6 +66,9 @@ import com.example.homevault.data.DueKind
 import com.example.homevault.data.Group
 import com.example.homevault.data.fields
 import com.example.homevault.ui.DateField
+import com.example.homevault.ui.ReminderChoice
+import com.example.homevault.HomeVaultApp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.homevault.ui.MoneyInput
 import com.example.homevault.ui.TextInput
 import com.example.homevault.ui.appViewModel
@@ -82,6 +85,7 @@ fun ItemEditScreen(itemId: Long, onDone: (Long?) -> Unit) {
     val vm = appViewModel { ItemEditViewModel(it, it.repository, itemId) }
     val f = vm.form
     val labels = f.category.fields
+    val leads by (LocalContext.current.applicationContext as HomeVaultApp).prefs.leadDays.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
 
@@ -178,6 +182,14 @@ fun ItemEditScreen(itemId: Long, onDone: (Long?) -> Unit) {
                         )
                     }
                 }
+            }
+
+            if (f.warrantyUntil != null) {
+                ReminderChoice(
+                    value = f.remindDays,
+                    defaultDays = leads.getValue(labels.dueKind),
+                    onChange = { v -> vm.update { it.copy(remindDays = v) } },
+                )
             }
 
             SectionLabel("Notes")

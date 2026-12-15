@@ -8,7 +8,9 @@ import com.example.homevault.data.fields
 import com.example.homevault.data.Item
 import com.example.homevault.data.ServiceRecord
 import com.example.homevault.data.buildDueEvents
-import com.example.homevault.reminders.Reminders
+import com.example.homevault.data.DueEvent
+import com.example.homevault.data.alertsFor
+import com.example.homevault.data.reminderStage
 import com.example.homevault.scan.Hint
 import com.example.homevault.scan.ScanResult
 import com.example.homevault.scan.invoiceGuess
@@ -127,14 +129,40 @@ class DueEventsTest {
 class ReminderStageTest {
     @Test
     fun stages() {
-        assertNull(Reminders.stageFor(45, 30))
-        assertEquals("lead", Reminders.stageFor(30, 30))
-        assertEquals("week", Reminders.stageFor(7, 30))
-        assertEquals("day", Reminders.stageFor(1, 30))
-        assertEquals("day", Reminders.stageFor(0, 30))
-        assertNull(Reminders.stageFor(-1, 30))
-        // A lead shorter than a week skips straight to the week stage.
-        assertEquals("week", Reminders.stageFor(5, 7))
+        assertNull(reminderStage(45, 30))
+        assertEquals("lead", reminderStage(30, 30))
+        assertEquals("week", reminderStage(7, 30))
+        assertEquals("day", reminderStage(1, 30))
+        assertEquals("day", reminderStage(0, 30))
+        assertEquals("lapsed", reminderStage(-1, 30))
+        assertNull(reminderStage(-31, 30))
+        // A short window is respected: 3 days before means nothing at 5 days out.
+        assertNull(reminderStage(5, 3))
+        assertEquals("day", reminderStage(1, 3))
+        // Reminders off for this event.
+        assertNull(reminderStage(1, null))
+        assertNull(reminderStage(-1, null))
+    }
+}
+
+class AlertsTest {
+    private fun ev(id: Long, date: Long, kind: DueKind = DueKind.RENEWAL) = DueEvent(kind, id, "Item $id", date)
+
+    @Test
+    fun filtersDoneMarksSnoozedAndRespectsOverrides() {
+        val events = listOf(ev(1, 5), ev(2, 10), ev(3, 2), ev(4, 50), ev(5, 3))
+        val alerts = alertsFor(
+            events,
+            daysLeft = { it.date },
+            lead = { if (it.itemId == 5L) null else 30 }, // item 5 has reminders off
+            done = setOf(events[1].key),
+            snoozed = mapOf(events[2].key to 2_000L, events[0].key to 500L),
+            now = 1_000L,
+        )
+        // 2 is done, 4 is outside the window, 5 is off; sorted soonest first.
+        assertEquals(listOf(3L, 1L), alerts.map { it.event.itemId })
+        assertEquals(2_000L, alerts[0].snoozedUntil) // still snoozed
+        assertNull(alerts[1].snoozedUntil) // snooze already ended
     }
 }
 
@@ -156,3 +184,4 @@ class CategoryTest {
         }
     }
 }
+

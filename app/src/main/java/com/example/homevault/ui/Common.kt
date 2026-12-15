@@ -73,6 +73,13 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.homevault.HomeVaultApp
 import com.example.homevault.data.Category
+import com.example.homevault.data.DueKind
+import com.example.homevault.data.Item
+import com.example.homevault.data.REMIND_OFF
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.FilterChip
 import com.example.homevault.data.Group
 import com.example.homevault.data.fields
 import com.example.homevault.ui.theme.StatusColors
@@ -126,6 +133,35 @@ val Group.icon: ImageVector
         Group.DOCUMENT -> Icons.Default.Badge
         Group.SUBSCRIPTION -> Icons.Default.Autorenew
     }
+
+// ---- Reminder choice -----------------------------------------------------------------------
+
+private val remindOptions = listOf(1, 3, 7, 15, 30, 60, 90)
+
+/**
+ * "Remind me" picker for one record: Default (the setting for its kind), a number of days, or Off.
+ * [value] null = default, [REMIND_OFF] = off.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ReminderChoice(value: Int?, defaultDays: Int, onChange: (Int?) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Remind me", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = value == null, onClick = { onChange(null) }, label = { Text("Default (${daysLabel(defaultDays)})") })
+            remindOptions.filter { it != defaultDays }.forEach { d ->
+                FilterChip(selected = value == d, onClick = { onChange(d) }, label = { Text(daysLabel(d)) })
+            }
+            FilterChip(selected = value == REMIND_OFF, onClick = { onChange(REMIND_OFF) }, label = { Text("Off") })
+        }
+    }
+}
+
+fun daysLabel(d: Int) = if (d == 1) "1 day before" else "$d days before"
+
+/** How many days ahead this item's expiry counts as "soon" (its override, else the default for its kind). */
+fun warnDays(item: Item, leads: Map<DueKind, Int>): Int =
+    item.remindDays?.takeIf { it >= 0 } ?: leads.getValue(item.category.fields.dueKind)
 
 // ---- Expiry status -------------------------------------------------------------------------
 
@@ -285,6 +321,7 @@ fun rememberCamera(prefix: String, onPhoto: (File) -> Unit): () -> Unit {
     return {
         val file = app.repository.newFile(prefix, "jpg")
         pendingPath = file.absolutePath
+        app.lock.expectReturn()
         try {
             launcher.launch(app.repository.shareableUri(file))
         } catch (e: ActivityNotFoundException) {
@@ -301,7 +338,8 @@ fun rememberFilePicker(onPicked: (Uri) -> Unit): (Array<String>) -> Unit {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(onPicked)
     }
-    return { types -> launcher.launch(types) }
+    val app = LocalContext.current.applicationContext as HomeVaultApp
+    return { types -> app.lock.expectReturn(); launcher.launch(types) }
 }
 
 fun openFile(context: Context, file: File, mime: String) {
@@ -309,6 +347,7 @@ fun openFile(context: Context, file: File, mime: String) {
     val intent = Intent(Intent.ACTION_VIEW)
         .setDataAndType(app.repository.shareableUri(file), mime)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    app.lock.expectReturn()
     try {
         context.startActivity(intent)
     } catch (e: ActivityNotFoundException) {
@@ -323,5 +362,6 @@ fun shareFile(context: Context, file: File, mime: String, title: String) {
         .putExtra(Intent.EXTRA_STREAM, app.repository.shareableUri(file))
         .putExtra(Intent.EXTRA_SUBJECT, title)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    app.lock.expectReturn()
     context.startActivity(Intent.createChooser(intent, "Share $title"))
 }

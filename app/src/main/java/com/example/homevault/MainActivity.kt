@@ -5,7 +5,10 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.graphics.Color
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.LaunchedEffect
+import com.example.homevault.security.LockScreen
 import androidx.activity.SystemBarStyle
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
@@ -20,9 +23,11 @@ import com.example.homevault.reminders.Reminders
 import com.example.homevault.ui.HomeVaultNav
 import com.example.homevault.ui.theme.HomeVaultTheme
 
-class MainActivity : ComponentActivity() {
+/** FragmentActivity (not just ComponentActivity) because the fingerprint prompt needs it. */
+class MainActivity : FragmentActivity() {
     /** Item to open, set when the app is launched from a reminder notification. */
     private val openItem = mutableStateOf<Long?>(null)
+    private val openAlerts = mutableStateOf(false)
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
@@ -48,10 +53,35 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 onDispose {}
             }
+            val lock = (application as HomeVaultApp).lock
+            val locked by lock.locked.collectAsStateWithLifecycle()
+            val lockOn by lock.enabled.collectAsStateWithLifecycle()
+            // Keep the app's contents out of the recent-apps preview while a lock is set (Android 13+).
+            LaunchedEffect(lockOn) { if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!lockOn) }
             HomeVaultTheme(mode = mode, color = color, pureBlack = pureBlack) {
-                HomeVaultNav(openItemId = openItem.value, onOpened = { openItem.value = null })
+                // The lock is drawn over the app rather than replacing it, so in-progress work
+                // (e.g. a photo being taken) survives a lock/unlock.
+                Box {
+                    HomeVaultNav(
+                        openItemId = openItem.value,
+                        openAlerts = openAlerts.value,
+                        onOpened = { openItem.value = null; openAlerts.value = false },
+                    )
+                    if (locked) LockScreen(lock)
+                }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        (application as HomeVaultApp).lock.onAppForegrounded()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Rotation etc. recreate the activity without leaving the app; don't count those.
+        if (!isChangingConfigurations) (application as HomeVaultApp).lock.onAppBackgrounded()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -62,5 +92,6 @@ class MainActivity : ComponentActivity() {
     private fun readIntent(intent: Intent?) {
         val id = intent?.getLongExtra(Reminders.EXTRA_ITEM_ID, -1L) ?: -1L
         if (id > 0) openItem.value = id
+        if (intent?.getBooleanExtra(Reminders.EXTRA_OPEN_ALERTS, false) == true) openAlerts.value = true
     }
 }

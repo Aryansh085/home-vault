@@ -64,6 +64,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.homevault.HomeVaultApp
 import com.example.homevault.data.Amc
+import com.example.homevault.data.DueKind
 import com.example.homevault.data.Group
 import com.example.homevault.data.fields
 import com.example.homevault.data.Item
@@ -72,6 +73,7 @@ import com.example.homevault.data.ServiceRecord
 import com.example.homevault.ui.StatusPill
 import com.example.homevault.ui.appViewModel
 import com.example.homevault.ui.icon
+import com.example.homevault.ui.warnDays
 import com.example.homevault.ui.openFile
 import com.example.homevault.ui.rememberCamera
 import com.example.homevault.ui.rememberFilePicker
@@ -132,7 +134,7 @@ fun ItemDetailScreen(itemId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 4.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { Header(item, lead) }
+            item { Header(item, warnDays(item, lead)) }
             item { DetailsCard(item) }
 
             item {
@@ -172,10 +174,10 @@ fun ItemDetailScreen(itemId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
 
     newDoc?.let { DocTypeDialog(onSave = vm::saveNewDoc, onDismiss = vm::discardNewDoc) }
     editingAmc?.let { amc ->
-        AmcDialog(amc, onSave = { vm.saveAmc(it); editingAmc = null }, onDelete = { vm.deleteAmc(amc); editingAmc = null }, onDismiss = { editingAmc = null })
+        AmcDialog(amc, defaultDays = lead.getValue(DueKind.AMC), onSave = { vm.saveAmc(it); editingAmc = null }, onDelete = { vm.deleteAmc(amc); editingAmc = null }, onDismiss = { editingAmc = null })
     }
     editingService?.let { rec ->
-        ServiceDialog(rec, showKm = item.category.fields.hasOdometer, onSave = { vm.saveService(it); editingService = null }, onDelete = { vm.deleteService(rec); editingService = null }, onDismiss = { editingService = null })
+        ServiceDialog(rec, showKm = item.category.fields.hasOdometer, defaultDays = lead.getValue(DueKind.SERVICE), onSave = { vm.saveService(it); editingService = null }, onDelete = { vm.deleteService(rec); editingService = null }, onDismiss = { editingService = null })
     }
     if (confirmDelete) {
         AlertDialog(
@@ -352,7 +354,10 @@ private fun AmcCard(amc: Amc, isCurrent: Boolean, onClick: () -> Unit) {
                 StatusPill(status, Modifier.padding(top = 4.dp))
             }
             if (amc.phone.isNotBlank()) {
-                IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${amc.phone}"))) }) {
+                IconButton(onClick = {
+                    (context.applicationContext as HomeVaultApp).lock.expectReturn()
+                    context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${amc.phone}")))
+                }) {
                     Icon(Icons.Default.Call, "Call ${amc.provider}", tint = MaterialTheme.colorScheme.primary)
                 }
             }

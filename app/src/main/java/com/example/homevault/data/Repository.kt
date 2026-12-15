@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import com.example.homevault.util.daysFromToday
 import java.io.File
 
 class Repository(private val context: Context, db: AppDatabase) {
@@ -16,11 +17,18 @@ class Repository(private val context: Context, db: AppDatabase) {
     val documents = db.documentDao()
     val amcs = db.amcDao()
     val services = db.serviceDao()
+    val notes = db.noteDao()
 
     val dueEvents: Flow<List<DueEvent>> =
         combine(items.observeAll(), amcs.observeAll(), services.observeAll(), ::buildDueEvents)
 
     suspend fun dueEventsNow(): List<DueEvent> = dueEvents.first()
+
+    /** What needs attention right now, honouring each event's reminder window, Done and Snooze. */
+    fun alerts(prefs: Prefs): Flow<List<Alert>> =
+        combine(dueEvents, prefs.leadDays, prefs.done, prefs.snoozed) { events, _, done, snoozed ->
+            alertsFor(events, { it.date.daysFromToday() }, prefs::leadFor, done, snoozed, System.currentTimeMillis())
+        }
 
     /** Deletes the item, its rows (by cascade) and every file that belonged to it. */
     suspend fun deleteItem(item: Item) {

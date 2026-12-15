@@ -14,7 +14,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.Add
+import com.example.homevault.data.Note
+import androidx.compose.material.icons.filled.Lock
+import com.example.homevault.ui.notes.NoteTitle
+import com.example.homevault.ui.notes.rememberPrivateGuard
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.EventAvailable
@@ -67,11 +73,28 @@ data class HomeState(
     val underWarranty: Int = 0,
     val activeAmcs: Int = 0,
     val upcoming: List<DueEvent> = emptyList(),
-    val recent: List<Item> = emptyList(),
+    val noteCount: Int = 0,
+    /** Newest items and notes together, newest first. */
+    val recent: List<Recent> = emptyList(),
 )
 
+sealed interface Recent {
+    val createdAt: Long
+    val key: String
+    data class OfItem(val item: Item) : Recent {
+        override val createdAt get() = item.createdAt
+        override val key get() = "i-${item.id}"
+    }
+    data class OfNote(val note: Note) : Recent {
+        override val createdAt get() = note.createdAt
+        override val key get() = "n-${note.id}"
+    }
+}
+
 class HomeViewModel(repo: Repository) : ViewModel() {
-    val state: StateFlow<HomeState> = combine(repo.items.observeAll(), repo.amcs.observeAll(), repo.dueEvents) { items, amcs, events ->
+    val state: StateFlow<HomeState> = combine(
+        repo.items.observeAll(), repo.amcs.observeAll(), repo.dueEvents, repo.notes.observeAll(),
+    ) { items, amcs, events, notes ->
         HomeState(
             loaded = true,
             itemCount = items.size,
@@ -80,24 +103,44 @@ class HomeViewModel(repo: Repository) : ViewModel() {
             activeAmcs = amcs.groupBy { it.itemId }.count { (_, l) -> l.maxOf { it.endDate }.daysFromToday() >= 0 },
             // Recently lapsed things stay visible for a month so they are not missed.
             upcoming = events.filter { it.date.daysFromToday() in -30..90 },
-            recent = items.sortedByDescending { it.createdAt }.take(3),
+            noteCount = notes.size,
+            recent = (items.map { Recent.OfItem(it) } + notes.map { Recent.OfNote(it) })
+                .sortedByDescending { it.createdAt }
+                .take(5),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeState())
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(onOpenItem: (Long) -> Unit, onAddItem: () -> Unit, onSeeAll: () -> Unit) {
+fun HomeScreen(
+    onOpenItem: (Long) -> Unit,
+    onAddItem: () -> Unit,
+    onOpenNote: (Long) -> Unit,
+    onAddNote: () -> Unit,
+    onSeeAll: () -> Unit,
+    onSeeAlerts: () -> Unit,
+) {
+    val guard = rememberPrivateGuard()
     val vm = appViewModel { HomeViewModel(it.repository) }
     val s by vm.state.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("HomeVault") }) },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = onAddItem, icon = { Icon(Icons.Default.Add, null) }, text = { Text("Add item") })
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                ExtendedFloatingActionButton(
+                    onClick = onAddNote,
+                    icon = { Icon(Icons.AutoMirrored.Filled.NoteAdd, null) },
+                    text = { Text("Add note") },
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                ExtendedFloatingActionButton(onClick = onAddItem, icon = { Icon(Icons.Default.Add, null) }, text = { Text("Add item") })
+            }
         },
     ) { padding ->
-        if (s.loaded && s.itemCount == 0) {
+        if (s.loaded && s.itemCount == 0 && s.noteCount == 0) {
             EmptyState(
                 Icons.Default.HomeWork,
                 "Your home, on record",
@@ -125,7 +168,12 @@ fun HomeScreen(onOpenItem: (Long) -> Unit, onAddItem: () -> Unit, onSeeAll: () -
                 )
             }
 
-            item { SectionTitle("Coming up") }
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SectionTitle("Coming up", Modifier.weight(1f))
+                    TextButton(onClick = onSeeAlerts) { Text("Alerts") }
+                }
+            }
             if (s.upcoming.isEmpty()) item {
                 Card(Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -144,12 +192,27 @@ fun HomeScreen(onOpenItem: (Long) -> Unit, onAddItem: () -> Unit, onSeeAll: () -
                         TextButton(onClick = onSeeAll) { Text("See all") }
                     }
                 }
-                items(s.recent, key = { "recent-${it.id}" }) { item ->
-                    Card(Modifier.fillMaxWidth().clickable { onOpenItem(item.id) }) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text(item.name, style = MaterialTheme.typography.titleSmall)
-                            val sub = listOf(item.brand, item.location).filter { it.isNotBlank() }.joinToString(" · ")
-                            if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                items(s.recent, key = { it.key }) { r ->
+                    when (r) {
+                        is Recent.OfItem -> Card(Modifier.fillMaxWidth().clickable { onOpenItem(r.item.id) }) {
+                            Column(Modifier.padding(16.dp)) {
+                                Text(r.item.name, style = MaterialTheme.typography.titleSmall)
+                                val sub = listOf(r.item.brand, r.item.location).filter { it.isNotBlank() }.joinToString(" · ")
+                                if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        // Notes show their title only.
+                        is Recent.OfNote -> Card(Modifier.fillMaxWidth().clickable { guard(r.note, "Open private note") { onOpenNote(r.note.id) } }) {
+                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    if (r.note.hidden) Icons.Default.Lock else Icons.AutoMirrored.Filled.StickyNote2,
+                                    if (r.note.hidden) "Private note" else "Note",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                NoteTitle(r.note, MaterialTheme.typography.titleSmall)
+                            }
                         }
                     }
                 }

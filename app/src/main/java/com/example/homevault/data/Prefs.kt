@@ -14,9 +14,78 @@ enum class ThemeColor(val label: String) {
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("homevault", Context.MODE_PRIVATE)
 
-    private val _leadDays = MutableStateFlow(sp.getInt(KEY_LEAD, 30))
-    /** How many days ahead of a due date the first reminder fires. */
-    val leadDays: StateFlow<Int> = _leadDays
+    /** Days-before defaults per kind of event. Seeded from the old single setting if there was one. */
+    private val _leadDays = MutableStateFlow(
+        DueKind.entries.associateWith { kind ->
+            sp.getInt(KEY_LEAD + "_" + kind.name, sp.getInt(KEY_LEAD, kind.defaultLead))
+        },
+    )
+    val leadDays: StateFlow<Map<DueKind, Int>> = _leadDays
+
+    /** How many days ahead to remind for this event: its own override, else its kind's default. Null = off. */
+    fun leadFor(event: DueEvent): Int? = leadFor(event.kind, event.remindDays)
+
+    fun leadFor(kind: DueKind, override: Int?): Int? = when (override) {
+        null -> _leadDays.value.getValue(kind)
+        REMIND_OFF -> null
+        else -> override
+    }
+
+    fun setLeadDays(kind: DueKind, days: Int) {
+        sp.edit().putInt(KEY_LEAD + "_" + kind.name, days).apply()
+        _leadDays.value = _leadDays.value + (kind to days)
+    }
+
+    private val _reminderTime = MutableStateFlow(sp.getInt(KEY_HOUR, 9) to sp.getInt(KEY_MINUTE, 0))
+    /** Time of day (hour, minute) the daily check posts notifications. */
+    val reminderTime: StateFlow<Pair<Int, Int>> = _reminderTime
+
+    fun setReminderTime(hour: Int, minute: Int) {
+        sp.edit().putInt(KEY_HOUR, hour).putInt(KEY_MINUTE, minute).apply()
+        _reminderTime.value = hour to minute
+    }
+
+    private val _done = MutableStateFlow(sp.getStringSet(KEY_DONE, emptySet())!!.toSet())
+    /** Event keys the user marked as handled: no more alerts for that date. */
+    val done: StateFlow<Set<String>> = _done
+
+    private val _snoozed = MutableStateFlow(
+        sp.getStringSet(KEY_SNOOZE, emptySet())!!.mapNotNull { e ->
+            e.substringAfterLast('|').toLongOrNull()?.let { e.substringBeforeLast('|') to it }
+        }.toMap(),
+    )
+    /** Event key → time (epoch millis) the snooze ends. */
+    val snoozed: StateFlow<Map<String, Long>> = _snoozed
+
+    fun markDone(key: String) {
+        _done.value = _done.value + key
+        _snoozed.value = _snoozed.value - key
+        saveAlertState()
+    }
+
+    fun snooze(key: String, until: Long) {
+        _snoozed.value = _snoozed.value + (key to until)
+        saveAlertState()
+    }
+
+    fun clearSnooze(key: String) {
+        _snoozed.value = _snoozed.value - key
+        saveAlertState()
+    }
+
+    /** Drops done/snoozed state for events that no longer exist, so the sets stay small. */
+    fun forgetExcept(liveKeys: Set<String>) {
+        _done.value = _done.value.filterTo(mutableSetOf()) { it in liveKeys }
+        _snoozed.value = _snoozed.value.filterKeys { it in liveKeys }
+        saveAlertState()
+    }
+
+    private fun saveAlertState() {
+        sp.edit()
+            .putStringSet(KEY_DONE, _done.value)
+            .putStringSet(KEY_SNOOZE, _snoozed.value.map { (k, t) -> "$k|$t" }.toSet())
+            .apply()
+    }
 
     private val _remindersOn = MutableStateFlow(sp.getBoolean(KEY_ON, true))
     val remindersOn: StateFlow<Boolean> = _remindersOn
@@ -46,11 +115,6 @@ class Prefs(context: Context) {
         _pureBlack.value = on
     }
 
-    fun setLeadDays(days: Int) {
-        sp.edit().putInt(KEY_LEAD, days).apply()
-        _leadDays.value = days
-    }
-
     fun setRemindersOn(on: Boolean) {
         sp.edit().putBoolean(KEY_ON, on).apply()
         _remindersOn.value = on
@@ -65,6 +129,10 @@ class Prefs(context: Context) {
         const val KEY_LEAD = "lead_days"
         const val KEY_ON = "reminders_on"
         const val KEY_NOTIFIED = "notified"
+        const val KEY_HOUR = "remind_hour"
+        const val KEY_MINUTE = "remind_minute"
+        const val KEY_DONE = "alerts_done"
+        const val KEY_SNOOZE = "alerts_snoozed"
         const val KEY_MODE = "theme_mode"
         const val KEY_COLOR = "theme_color"
         const val KEY_BLACK = "pure_black"

@@ -29,6 +29,7 @@ import com.example.homevault.data.Amc
 import com.example.homevault.data.DocType
 import com.example.homevault.data.ServiceRecord
 import com.example.homevault.ui.DateField
+import com.example.homevault.ui.ReminderChoice
 import com.example.homevault.ui.MoneyInput
 import com.example.homevault.ui.TextInput
 import com.example.homevault.ui.theme.StatusColors
@@ -62,7 +63,7 @@ fun DocTypeDialog(onSave: (DocType, String) -> Unit, onDismiss: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AmcDialog(initial: Amc, onSave: (Amc) -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
+fun AmcDialog(initial: Amc, defaultDays: Int, onSave: (Amc) -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
     val isNew = initial.id == 0L
     var provider by rememberSaveable { mutableStateOf(initial.provider) }
     var number by rememberSaveable { mutableStateOf(initial.contractNumber) }
@@ -71,6 +72,7 @@ fun AmcDialog(initial: Amc, onSave: (Amc) -> Unit, onDelete: () -> Unit, onDismi
     var end by rememberSaveable { mutableStateOf(initial.endDate.takeIf { it > 0 }) }
     var cost by rememberSaveable { mutableStateOf(initial.cost?.plain() ?: "") }
     var visits by rememberSaveable { mutableStateOf(initial.visitsIncluded?.toString() ?: "") }
+    var remind by rememberSaveable { mutableStateOf(initial.remindDays) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -94,6 +96,7 @@ fun AmcDialog(initial: Amc, onSave: (Amc) -> Unit, onDelete: () -> Unit, onDismi
                 )
                 TextInput(number, { number = it }, "Contract number")
                 TextInput(phone, { phone = it }, "Service phone", keyboardType = KeyboardType.Phone)
+                ReminderChoice(remind, defaultDays, { remind = it })
                 error?.let { Text(it, color = StatusColors.bad, style = MaterialTheme.typography.bodySmall) }
                 if (!isNew) TextButton(onClick = onDelete) { Text("Delete this AMC", color = StatusColors.bad) }
             }
@@ -110,7 +113,7 @@ fun AmcDialog(initial: Amc, onSave: (Amc) -> Unit, onDelete: () -> Unit, onDismi
                 if (error == null && e != null) {
                     onSave(initial.copy(
                         provider = provider.trim(), contractNumber = number.trim(), phone = phone.trim(),
-                        startDate = start, endDate = e, cost = cost.toAmount(), visitsIncluded = visits.toIntOrNull(),
+                        startDate = start, endDate = e, cost = cost.toAmount(), visitsIncluded = visits.toIntOrNull(), remindDays = remind,
                     ))
                 }
             }) { Text("Save") }
@@ -121,7 +124,7 @@ fun AmcDialog(initial: Amc, onSave: (Amc) -> Unit, onDelete: () -> Unit, onDismi
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ServiceDialog(initial: ServiceRecord, showKm: Boolean, onSave: (ServiceRecord) -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
+fun ServiceDialog(initial: ServiceRecord, showKm: Boolean, defaultDays: Int, onSave: (ServiceRecord) -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
     val isNew = initial.id == 0L
     var date by rememberSaveable { mutableStateOf(initial.date.takeIf { it > 0 } ?: todayMillis()) }
     var description by rememberSaveable { mutableStateOf(initial.description) }
@@ -131,6 +134,7 @@ fun ServiceDialog(initial: ServiceRecord, showKm: Boolean, onSave: (ServiceRecor
     var next by rememberSaveable { mutableStateOf(initial.nextDueDate) }
     var km by rememberSaveable { mutableStateOf(initial.odometerKm?.toString() ?: "") }
     var nextKm by rememberSaveable { mutableStateOf(initial.nextDueKm?.toString() ?: "") }
+    var remind by rememberSaveable { mutableStateOf(initial.remindDays) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -166,6 +170,7 @@ fun ServiceDialog(initial: ServiceRecord, showKm: Boolean, onSave: (ServiceRecor
                         }
                     }
                 }
+                if (next != null) ReminderChoice(remind, defaultDays, { remind = it })
                 error?.let { Text(it, color = StatusColors.bad, style = MaterialTheme.typography.bodySmall) }
                 if (!isNew) TextButton(onClick = onDelete) { Text("Delete this record", color = StatusColors.bad) }
             }
@@ -177,7 +182,7 @@ fun ServiceDialog(initial: ServiceRecord, showKm: Boolean, onSave: (ServiceRecor
                     onSave(initial.copy(
                         date = date, description = description.trim(), provider = provider.trim(),
                         cost = if (underAmc) null else cost.toAmount(), coveredByAmc = underAmc, nextDueDate = next,
-                        odometerKm = km.toIntOrNull().takeIf { showKm }, nextDueKm = nextKm.toIntOrNull().takeIf { showKm },
+                        odometerKm = km.toIntOrNull().takeIf { showKm }, nextDueKm = nextKm.toIntOrNull().takeIf { showKm }, remindDays = remind,
                     ))
                 }
             }) { Text("Save") }

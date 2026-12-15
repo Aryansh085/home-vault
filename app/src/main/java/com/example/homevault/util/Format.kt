@@ -44,3 +44,16 @@ fun Long.plusMonths(months: Long): Long = toLocalDate().plusMonths(months).toMil
 fun String.toAmount(): Double? = replace(",", "").trim().toDoubleOrNull()
 
 fun Double.plain(): String = if (this % 1.0 == 0.0) toLong().toString() else toString()
+
+/** "just now", "5 min ago", "today 14:05", "yesterday", or a date: for edit times (epoch millis). */
+fun Long.relativeTime(): String {
+    val mins = (System.currentTimeMillis() - this) / 60_000
+    return when {
+        mins < 1 -> "just now"
+        mins < 60 -> "$mins min ago"
+        daysFromToday() == 0L -> "today " + java.time.Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalTime()
+            .format(DateTimeFormatter.ofPattern("HH:mm"))
+        daysFromToday() == -1L -> "yesterday"
+        else -> asDate()
+    }
+}

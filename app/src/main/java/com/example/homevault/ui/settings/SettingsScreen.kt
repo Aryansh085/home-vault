@@ -23,6 +23,35 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.Card
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.fragment.app.FragmentActivity
+import com.example.homevault.security.askScreenLock
+import com.example.homevault.security.openScreenLockSettings
+import com.example.homevault.security.screenLockAvailable
+import com.example.homevault.ui.theme.StatusColors
+import kotlinx.coroutines.launch
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.example.homevault.data.DueKind
+import com.example.homevault.ui.alerts.icon
+import com.example.homevault.ui.daysLabel
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -60,7 +89,22 @@ fun SettingsScreen() {
     val prefs = (context.applicationContext as HomeVaultApp).prefs
     val on by prefs.remindersOn.collectAsStateWithLifecycle()
     val lead by prefs.leadDays.collectAsStateWithLifecycle()
-    val allowed = NotificationManagerCompat.from(context).areNotificationsEnabled()
+    val time by prefs.reminderTime.collectAsStateWithLifecycle()
+    var pickTime by remember { mutableStateOf(false) }
+    // Re-read when coming back from system settings.
+    var allowed by remember { mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled()) }
+    LifecycleResumeEffect(Unit) {
+        allowed = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        onPauseOrDispose {}
+    }
+
+    if (pickTime) {
+        TimeDialog(time.first, time.second, onDismiss = { pickTime = false }) { h, m ->
+            prefs.setReminderTime(h, m)
+            Reminders.scheduleDaily(context, replace = true)
+            pickTime = false
+        }
+    }
 
     Scaffold(topBar = { TopAppBar(title = { Text("Settings") }) }) { padding ->
         Column(
@@ -68,6 +112,8 @@ fun SettingsScreen() {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             AppearanceCard()
+            AppLockCard()
+            BackupCard()
 
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -83,21 +129,37 @@ fun SettingsScreen() {
                         Switch(checked = on, onCheckedChange = prefs::setRemindersOn)
                     }
                     if (on) {
-                        Text("First reminder", style = MaterialTheme.typography.labelLarge)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(7, 15, 30, 60, 90).forEach { d ->
-                                FilterChip(selected = lead == d, onClick = { prefs.setLeadDays(d) }, label = { Text("$d days before") })
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Notify at", style = MaterialTheme.typography.bodyLarge)
+                                Text("Time of day reminders arrive", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(onClick = { pickTime = true }) {
+                                Text(formatTime(time.first, time.second), style = MaterialTheme.typography.titleMedium)
                             }
                         }
+                        HorizontalDivider()
+                        Text("Remind me before, by default", style = MaterialTheme.typography.labelLarge)
+                        DueKind.entries.forEach { kind ->
+                            LeadRow(kind, lead.getValue(kind)) { prefs.setLeadDays(kind, it) }
+                        }
                         Text(
-                            "After that you get another reminder a week before and the day before.",
+                            "Each item, AMC and service can override this (or turn it off) from its own edit screen. " +
+                                "You also get a reminder a week before, the day before, and once if it lapses.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        OutlinedButton(onClick = {
-                            Reminders.checkNow(context)
-                            Toast.makeText(context, "Checking for anything due…", Toast.LENGTH_SHORT).show()
-                        }) { Text("Check now") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = {
+                                if (!Reminders.notifyTest(context)) {
+                                    Toast.makeText(context, "Notifications are blocked for HomeVault", Toast.LENGTH_SHORT).show()
+                                }
+                            }) { Text("Test notification") }
+                            OutlinedButton(onClick = {
+                                Reminders.checkNow(context)
+                                Toast.makeText(context, "Checking for anything due…", Toast.LENGTH_SHORT).show()
+                            }) { Text("Check now") }
+                        }
                     }
                 }
             }
@@ -108,6 +170,7 @@ fun SettingsScreen() {
                         Text("Notifications are off", style = MaterialTheme.typography.titleMedium)
                         Text("Turn on notifications for HomeVault so reminders can reach you.", style = MaterialTheme.typography.bodyMedium)
                         OutlinedButton(onClick = {
+                            (context.applicationContext as HomeVaultApp).lock.expectReturn()
                             context.startActivity(
                                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
                             )
@@ -201,5 +264,104 @@ private fun Swatch(color: ThemeColor, selected: Boolean, dark: Boolean, onClick:
             }
         }
         Text(color.label, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+private fun formatTime(h: Int, m: Int): String =
+    LocalTime.of(h, m).format(DateTimeFormatter.ofPattern("h:mm a"))
+
+@Composable
+private fun LeadRow(kind: DueKind, days: Int, onChange: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(kind.icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(kind.settingLabel, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Box {
+            TextButton(onClick = { open = true }) { Text(daysLabel(days)) }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                listOf(1, 3, 7, 15, 30, 45, 60, 90).forEach { d ->
+                    DropdownMenuItem(text = { Text(daysLabel(d)) }, onClick = { open = false; onChange(d) })
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimeDialog(hour: Int, minute: Int, onDismiss: () -> Unit, onPick: (Int, Int) -> Unit) {
+    val state = rememberTimePickerState(initialHour = hour, initialMinute = minute, is24Hour = false)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Notify at") },
+        text = { TimePicker(state = state) },
+        confirmButton = { TextButton(onClick = { onPick(state.hour, state.minute) }) { Text("OK") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+// ---- App lock --------------------------------------------------------------------------------
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AppLockCard() {
+    val context = LocalContext.current
+    val activity = context as FragmentActivity
+    val lock = (context.applicationContext as HomeVaultApp).lock
+    val enabled by lock.enabled.collectAsStateWithLifecycle()
+    val autoLock by lock.autoLockMs.collectAsStateWithLifecycle()
+    var noScreenLock by remember { mutableStateOf(false) }
+
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("App lock", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Ask for your phone's screen lock (PIN, pattern, password, fingerprint or face) when HomeVault opens",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = enabled, onCheckedChange = { on ->
+                    when {
+                        !screenLockAvailable(context) -> noScreenLock = true
+                        // Prove it's the owner both to turn it on and to turn it off.
+                        on -> askScreenLock(activity, lock, "Turn on app lock", "Confirm it's you") { lock.setEnabled(true) }
+                        else -> askScreenLock(activity, lock, "Turn off app lock", "Confirm it's you") { lock.setEnabled(false) }
+                    }
+                })
+            }
+            if (enabled) {
+                Text("Lock again after leaving the app", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0L to "Immediately", 60_000L to "1 minute", 300_000L to "5 minutes").forEach { (ms, label) ->
+                        FilterChip(selected = autoLock == ms, onClick = { lock.setAutoLock(ms) }, label = { Text(label) })
+                    }
+                }
+                Text(
+                    "To change how you unlock, change your phone's screen lock in Android settings.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+
+    if (noScreenLock) {
+        AlertDialog(
+            onDismissRequest = { noScreenLock = false },
+            title = { Text("No screen lock") },
+            text = { Text("App lock uses your phone's screen lock. Set a PIN, pattern or password for your phone first, then turn this on.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    noScreenLock = false
+                    lock.expectReturn()
+                    openScreenLockSettings(context)
+                }) { Text("Open settings") }
+            },
+            dismissButton = { TextButton(onClick = { noScreenLock = false }) { Text("Cancel") } },
+        )
     }
 }

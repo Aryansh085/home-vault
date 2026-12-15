@@ -54,6 +54,7 @@ import com.example.homevault.data.Item
 import com.example.homevault.ui.EmptyState
 import com.example.homevault.ui.StatusPill
 import com.example.homevault.ui.icon
+import com.example.homevault.ui.warnDays
 import com.example.homevault.ui.expiryStatus
 import java.io.File
 
@@ -118,7 +119,7 @@ fun ItemListScreen(onOpenItem: (Long) -> Unit, onAddItem: () -> Unit) {
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(shown, key = { it.id }) { ItemRow(it, lead) { onOpenItem(it.id) } }
+                    items(shown, key = { it.id }) { ItemRow(it, warnDays(it, lead)) { onOpenItem(it.id) } }
                 }
             }
         }

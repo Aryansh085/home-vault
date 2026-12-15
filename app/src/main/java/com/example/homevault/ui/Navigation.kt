@@ -2,7 +2,18 @@ package com.example.homevault.ui
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.homevault.HomeVaultApp
+import com.example.homevault.ui.alerts.AlertsScreen
+import com.example.homevault.ui.notes.NoteEditScreen
+import com.example.homevault.ui.notes.NotesScreen
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -32,23 +43,37 @@ import com.example.homevault.ui.settings.SettingsScreen
 private enum class Tab(val route: String, val label: String, val icon: ImageVector) {
     HOME("home", "Home", Icons.Default.Home),
     ITEMS("items", "My things", Icons.Default.Inventory2),
+    NOTES("notes", "My notes", Icons.AutoMirrored.Filled.StickyNote2),
+    ALERTS("alerts", "Alerts", Icons.Default.Notifications),
     SETTINGS("settings", "Settings", Icons.Default.Settings),
 }
 
 fun NavHostController.openItem(id: Long) = navigate("item/$id")
 fun NavHostController.editItem(id: Long = 0) = navigate("edit/$id")
+fun NavHostController.openNote(id: Long = 0) = navigate("note/$id")
+
+private fun NavHostController.openTab(tab: Tab) = navigate(tab.route) {
+    popUpTo(graph.findStartDestination().id) { saveState = true }
+    launchSingleTop = true
+    restoreState = true
+}
 
 @Composable
-fun HomeVaultNav(openItemId: Long?, onOpened: () -> Unit) {
+fun HomeVaultNav(openItemId: Long?, openAlerts: Boolean, onOpened: () -> Unit) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val onTab = Tab.entries.any { it.route == route }
 
-    LaunchedEffect(openItemId) {
-        if (openItemId != null) {
-            nav.openItem(openItemId)
-            onOpened()
+    val app = LocalContext.current.applicationContext as HomeVaultApp
+    val alerts by remember { app.repository.alerts(app.prefs) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val alertCount = alerts.count { it.snoozedUntil == null }
+
+    // Opened from a notification: jump to the item, or to Alerts for the grouped summary.
+    LaunchedEffect(openItemId, openAlerts) {
+        when {
+            openItemId != null -> { nav.openItem(openItemId); onOpened() }
+            openAlerts -> { nav.openTab(Tab.ALERTS); onOpened() }
         }
     }
 
@@ -58,14 +83,14 @@ fun HomeVaultNav(openItemId: Long?, onOpened: () -> Unit) {
                 Tab.entries.forEach { tab ->
                     NavigationBarItem(
                         selected = route == tab.route,
-                        onClick = {
-                            nav.navigate(tab.route) {
-                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
+                        onClick = { nav.openTab(tab) },
+                        icon = {
+                            if (tab == Tab.ALERTS && alertCount > 0) {
+                                BadgedBox(badge = { Badge { Text(if (alertCount > 99) "99+" else alertCount.toString()) } }) { Icon(tab.icon, null) }
+                            } else {
+                                Icon(tab.icon, null)
                             }
                         },
-                        icon = { Icon(tab.icon, null) },
                         label = { Text(tab.label) },
                     )
                 }
@@ -75,17 +100,24 @@ fun HomeVaultNav(openItemId: Long?, onOpened: () -> Unit) {
         // Each screen has its own Scaffold + top bar; only the bottom bar inset is applied here.
         NavHost(nav, startDestination = Tab.HOME.route, modifier = Modifier.padding(bottom = padding.calculateBottomPadding())) {
             composable(Tab.HOME.route) {
-                HomeScreen(onOpenItem = nav::openItem, onAddItem = { nav.editItem() }, onSeeAll = {
-                    nav.navigate(Tab.ITEMS.route) {
-                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                        launchSingleTop = true
-                    }
-                })
+                HomeScreen(
+                    onOpenItem = nav::openItem,
+                    onAddItem = { nav.editItem() },
+                    onOpenNote = nav::openNote,
+                    onAddNote = { nav.openNote() },
+                    onSeeAll = { nav.openTab(Tab.ITEMS) },
+                    onSeeAlerts = { nav.openTab(Tab.ALERTS) },
+                )
             }
             composable(Tab.ITEMS.route) {
                 ItemListScreen(onOpenItem = nav::openItem, onAddItem = { nav.editItem() })
             }
+            composable(Tab.NOTES.route) { NotesScreen(onOpenNote = nav::openNote, onAddNote = { nav.openNote() }) }
+            composable(Tab.ALERTS.route) { AlertsScreen(onOpenItem = nav::openItem) }
             composable(Tab.SETTINGS.route) { SettingsScreen() }
+            composable("note/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
+                NoteEditScreen(noteId = it.arguments!!.getLong("id"), onDone = { nav.popBackStack() })
+            }
             composable("item/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 val id = it.arguments!!.getLong("id")
                 ItemDetailScreen(itemId = id, onBack = nav::popBackStack, onEdit = { nav.editItem(id) })

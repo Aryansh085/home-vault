@@ -40,6 +40,8 @@ data class ItemForm(
     val warrantyUntil: Long? = null,
     val notes: String = "",
     val photoPath: String? = null,
+    /** null = default for its kind; REMIND_OFF = off. */
+    val remindDays: Int? = null,
 )
 
 /** A file captured while editing, attached to the item when it is saved. */
@@ -76,7 +78,7 @@ class ItemEditViewModel(
                         name = item.name, category = item.category, brand = item.brand, model = item.model,
                         serial = item.serialNumber, location = item.location, purchaseDate = item.purchaseDate,
                         price = item.price?.plain() ?: "", coverAmount = item.coverAmount?.plain() ?: "", seller = item.seller, warrantyUntil = item.warrantyUntil,
-                        notes = item.notes, photoPath = item.photoPath,
+                        notes = item.notes, photoPath = item.photoPath, remindDays = item.remindDays,
                     )
                 }
                 loaded = true
@@ -160,7 +162,7 @@ class ItemEditViewModel(
             name = f.name.trim(), category = f.category, brand = f.brand.trim(), model = f.model.trim(),
             serialNumber = f.serial.trim(), location = f.location.trim(), purchaseDate = f.purchaseDate,
             price = f.price.toAmount(), coverAmount = f.coverAmount.toAmount()?.takeIf { f.category.fields.coverAmount != null }, seller = f.seller.trim(), warrantyUntil = f.warrantyUntil,
-            notes = f.notes.trim(), photoPath = f.photoPath,
+            notes = f.notes.trim(), photoPath = f.photoPath, remindDays = f.remindDays,
         )
         val id = if (item.id == 0L) repo.items.insert(item) else item.id.also { repo.items.upsert(item) }
         pending.forEach { repo.documents.insert(ItemDocument(itemId = id, type = it.type, title = it.title, filePath = it.path, mimeType = it.mime)) }
