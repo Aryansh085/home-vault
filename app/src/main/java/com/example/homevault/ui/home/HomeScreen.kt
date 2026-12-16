@@ -15,13 +15,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
-import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.Add
-import com.example.homevault.data.Note
+import androidx.compose.material.icons.filled.AddTask
+import androidx.compose.material.icons.filled.Settings
 import com.example.homevault.data.Task
 import com.example.homevault.reminders.TaskAlarms
 import com.example.homevault.ui.planner.TaskRow
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material3.IconButton
 import kotlinx.coroutines.launch
@@ -32,9 +31,6 @@ import com.example.homevault.ui.settings.rememberBackupActions
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import com.example.homevault.reminders.Reminders
-import androidx.compose.material.icons.filled.Lock
-import com.example.homevault.ui.notes.NoteTitle
-import com.example.homevault.ui.notes.rememberPrivateGuard
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.EventAvailable
@@ -45,7 +41,6 @@ import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -65,7 +60,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.example.homevault.data.DueEvent
 import com.example.homevault.data.DueKind
-import com.example.homevault.data.Item
 import com.example.homevault.data.Repository
 import com.example.homevault.ui.EmptyState
 import com.example.homevault.ui.appViewModel
@@ -91,22 +85,7 @@ data class HomeState(
     val taskCount: Int = 0,
     /** Today's planner tasks, in time order. */
     val today: List<Task> = emptyList(),
-    /** Newest items and notes together, newest first. */
-    val recent: List<Recent> = emptyList(),
 )
-
-sealed interface Recent {
-    val createdAt: Long
-    val key: String
-    data class OfItem(val item: Item) : Recent {
-        override val createdAt get() = item.createdAt
-        override val key get() = "i-${item.id}"
-    }
-    data class OfNote(val note: Note) : Recent {
-        override val createdAt get() = note.createdAt
-        override val key get() = "n-${note.id}"
-    }
-}
 
 class HomeViewModel(private val app: HomeVaultApp) : ViewModel() {
     private val repo: Repository = app.repository
@@ -128,9 +107,6 @@ class HomeViewModel(private val app: HomeVaultApp) : ViewModel() {
             // Recently lapsed things stay visible for a month so they are not missed.
             upcoming = events.filter { it.date.daysFromToday() in -30..90 },
             noteCount = notes.size,
-            recent = (items.map { Recent.OfItem(it) } + notes.map { Recent.OfNote(it) })
-                .sortedByDescending { it.createdAt }
-                .take(5),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeState())
 
@@ -147,13 +123,13 @@ class HomeViewModel(private val app: HomeVaultApp) : ViewModel() {
 fun HomeScreen(
     onOpenItem: (Long) -> Unit,
     onAddItem: () -> Unit,
-    onOpenNote: (Long) -> Unit,
     onAddNote: () -> Unit,
-    onSeeAll: () -> Unit,
+    onAddTask: () -> Unit,
     onSeeAlerts: () -> Unit,
-    onOpenPlanner: () -> Unit,
+    onOpenTasks: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
-    val guard = rememberPrivateGuard()
+    val onOpenPlanner = onOpenTasks
     val vm = appViewModel { HomeViewModel(it) }
     val s by vm.state.collectAsStateWithLifecycle()
 
@@ -173,20 +149,8 @@ fun HomeScreen(
         topBar = {
             TopAppBar(
                 title = { Text("HomeVault") },
-                actions = { IconButton(onClick = onOpenPlanner) { Icon(Icons.Default.CalendarMonth, "Planner") } },
+                actions = { IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, "Settings") } },
             )
-        },
-        floatingActionButton = {
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                ExtendedFloatingActionButton(
-                    onClick = onAddNote,
-                    icon = { Icon(Icons.AutoMirrored.Filled.NoteAdd, null) },
-                    text = { Text("Add note") },
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
-                ExtendedFloatingActionButton(onClick = onAddItem, icon = { Icon(Icons.Default.Add, null) }, text = { Text("Add item") })
-            }
         },
     ) { padding ->
         if (empty) {
@@ -196,14 +160,15 @@ fun HomeScreen(
                 EmptyState(
                     Icons.Default.HomeWork,
                     "Your home, on record",
-                    "Add an appliance, your car, an insurance policy or a licence. Keep the papers in one place and get a reminder before anything runs out.",
+                    "Add an appliance, your car, an insurance policy or a licence. Keep the papers in one place, plan your day, and get a reminder before anything runs out.",
                     Modifier.weight(1f),
                 )
+                QuickAddRow(onAddItem, onAddNote, onAddTask, Modifier.padding(16.dp))
             }
             return@Scaffold
         }
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = 96.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (nudgeWeekly) item { WeeklyBackupNudgeCard(backup.turnOnWeekly, app.prefs::clearRestored) }
@@ -225,7 +190,7 @@ fun HomeScreen(
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SectionTitle("Today", Modifier.weight(1f))
-                    TextButton(onClick = onOpenPlanner) { Text("Planner") }
+                    TextButton(onClick = onOpenPlanner) { Text("My tasks") }
                 }
             }
             if (s.today.isEmpty()) item {
@@ -261,38 +226,38 @@ fun HomeScreen(
             }
             items(s.upcoming, key = { it.key }) { DueRow(it) { onOpenItem(it.itemId) } }
 
-            if (s.recent.isNotEmpty()) {
-                item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SectionTitle("Recently added", Modifier.weight(1f))
-                        TextButton(onClick = onSeeAll) { Text("See all") }
-                    }
-                }
-                items(s.recent, key = { it.key }) { r ->
-                    when (r) {
-                        is Recent.OfItem -> Card(Modifier.fillMaxWidth().clickable { onOpenItem(r.item.id) }) {
-                            Column(Modifier.padding(16.dp)) {
-                                Text(r.item.name, style = MaterialTheme.typography.titleSmall)
-                                val sub = listOf(r.item.brand, r.item.location).filter { it.isNotBlank() }.joinToString(" · ")
-                                if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        // Notes show their title only.
-                        is Recent.OfNote -> Card(Modifier.fillMaxWidth().clickable { guard(r.note, "Open private note") { onOpenNote(r.note.id) } }) {
-                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    if (r.note.hidden) Icons.Default.Lock else Icons.AutoMirrored.Filled.StickyNote2,
-                                    if (r.note.hidden) "Private note" else "Note",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                NoteTitle(r.note, MaterialTheme.typography.titleSmall)
-                            }
-                        }
-                    }
-                }
-            }
+            item { SectionTitle("Add") }
+            item { QuickAddRow(onAddItem, onAddNote, onAddTask) }
+        }
+    }
+}
+
+/** Add item / Add note / Add task, side by side. */
+@Composable
+private fun QuickAddRow(onAddItem: () -> Unit, onAddNote: () -> Unit, onAddTask: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        QuickAddButton("Add item", Icons.Default.Add, onAddItem, Modifier.weight(1f))
+        QuickAddButton("Add note", Icons.AutoMirrored.Filled.NoteAdd, onAddNote, Modifier.weight(1f))
+        QuickAddButton("Add task", Icons.Default.AddTask, onAddTask, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun QuickAddButton(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Card(
+        onClick = onClick,
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+    ) {
+        // Compact (one line, ~48dp tall) to leave room for a 300x250 banner below.
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 6.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer, maxLines = 1)
         }
     }
 }

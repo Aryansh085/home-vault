@@ -16,7 +16,7 @@ import com.example.homevault.ui.notes.NoteEditScreen
 import com.example.homevault.ui.notes.NotesScreen
 import com.example.homevault.ui.planner.PlannerScreen
 import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -45,15 +45,15 @@ private enum class Tab(val route: String, val label: String, val icon: ImageVect
     HOME("home", "Home", Icons.Default.Home),
     ITEMS("items", "My things", Icons.Default.Inventory2),
     NOTES("notes", "My notes", Icons.AutoMirrored.Filled.StickyNote2),
+    TASKS("tasks", "My tasks", Icons.Default.Checklist),
     ALERTS("alerts", "Alerts", Icons.Default.Notifications),
-    SETTINGS("settings", "Settings", Icons.Default.Settings),
 }
 
 fun NavHostController.openItem(id: Long) = navigate("item/$id")
 fun NavHostController.editItem(id: Long = 0) = navigate("edit/$id")
 fun NavHostController.openNote(id: Long = 0) = navigate("note/$id")
 /** [day] is an epoch day; null opens today. */
-fun NavHostController.openPlanner(day: Long? = null) = navigate("planner?day=${day ?: -1}")
+fun NavHostController.openPlanner(day: Long? = null, add: Boolean = false) = navigate("planner?day=${day ?: -1}&add=$add")
 
 private fun NavHostController.openTab(tab: Tab) = navigate(tab.route) {
     popUpTo(graph.findStartDestination().id) { saveState = true }
@@ -107,11 +107,11 @@ fun HomeVaultNav(openItemId: Long?, openAlerts: Boolean, openTaskDay: Long?, onO
                 HomeScreen(
                     onOpenItem = nav::openItem,
                     onAddItem = { nav.editItem() },
-                    onOpenNote = nav::openNote,
                     onAddNote = { nav.openNote() },
-                    onSeeAll = { nav.openTab(Tab.ITEMS) },
+                    onAddTask = { nav.openPlanner(add = true) },
                     onSeeAlerts = { nav.openTab(Tab.ALERTS) },
-                    onOpenPlanner = { nav.openPlanner() },
+                    onOpenTasks = { nav.openTab(Tab.TASKS) },
+                    onOpenSettings = { nav.navigate("settings") },
                 )
             }
             composable(Tab.ITEMS.route) {
@@ -119,10 +119,18 @@ fun HomeVaultNav(openItemId: Long?, openAlerts: Boolean, openTaskDay: Long?, onO
             }
             composable(Tab.NOTES.route) { NotesScreen(onOpenNote = nav::openNote, onAddNote = { nav.openNote() }) }
             composable(Tab.ALERTS.route) { AlertsScreen(onOpenItem = nav::openItem) }
-            composable(Tab.SETTINGS.route) { SettingsScreen() }
-            composable("planner?day={day}", arguments = listOf(navArgument("day") { type = NavType.LongType; defaultValue = -1L })) {
+            composable(Tab.TASKS.route) { PlannerScreen(initialDay = null, onBack = null) }
+            composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }) }
+            // A specific day (from a reminder), or "Add task" from Home.
+            composable(
+                "planner?day={day}&add={add}",
+                arguments = listOf(
+                    navArgument("day") { type = NavType.LongType; defaultValue = -1L },
+                    navArgument("add") { type = NavType.BoolType; defaultValue = false },
+                ),
+            ) {
                 val day = it.arguments!!.getLong("day").takeIf { d -> d >= 0 }
-                PlannerScreen(initialDay = day, onBack = nav::popBackStack)
+                PlannerScreen(initialDay = day, onBack = { nav.popBackStack() }, startAdding = it.arguments!!.getBoolean("add"))
             }
             composable("note/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 NoteEditScreen(noteId = it.arguments!!.getLong("id"), onDone = { nav.popBackStack() })

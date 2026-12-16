@@ -147,7 +147,8 @@ fun weekStart(day: Long): Long {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlannerScreen(initialDay: Long?, onBack: () -> Unit) {
+/** [onBack] null = shown as a bottom-bar tab (no back arrow). [startAdding] opens "Add task" straight away. */
+fun PlannerScreen(initialDay: Long?, onBack: (() -> Unit)?, startAdding: Boolean = false) {
     val context = LocalContext.current
     val app = context.applicationContext as HomeVaultApp
     val today = remember { LocalDate.now().toEpochDay() }
@@ -159,7 +160,7 @@ fun PlannerScreen(initialDay: Long?, onBack: () -> Unit) {
     val defaultLead by app.prefs.taskLead.collectAsStateWithLifecycle()
 
     var editing by remember { mutableStateOf<Task?>(null) }
-    var adding by rememberSaveable { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(startAdding) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -200,8 +201,8 @@ fun PlannerScreen(initialDay: Long?, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Planner") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                title = { Text("My tasks") },
+                navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 actions = { if (day != today) TextButton(onClick = { vm.day.value = today }) { Text("Today") } },
             )
         },
