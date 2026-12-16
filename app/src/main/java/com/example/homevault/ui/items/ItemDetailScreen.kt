@@ -82,7 +82,6 @@ import com.example.homevault.data.ItemDocument
 import com.example.homevault.data.ServiceRecord
 import com.example.homevault.ui.StatusPill
 import com.example.homevault.ui.appViewModel
-import com.example.homevault.ui.icon
 import com.example.homevault.ui.warnDays
 import com.example.homevault.ui.openFile
 import com.example.homevault.ui.PhotoViewer

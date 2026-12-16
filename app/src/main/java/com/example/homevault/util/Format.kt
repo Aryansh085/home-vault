@@ -8,7 +8,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-private val inr: NumberFormat = NumberFormat.getCurrencyInstance(Locale("en", "IN")).apply {
+private val inr: NumberFormat = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("en-IN")).apply {
     maximumFractionDigits = 0
 }
 private val dateFmt = DateTimeFormatter.ofPattern("d MMM yyyy")

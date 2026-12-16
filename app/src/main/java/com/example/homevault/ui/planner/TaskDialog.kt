@@ -1,5 +1,6 @@
 package com.example.homevault.ui.planner
 
+import androidx.compose.runtime.mutableLongStateOf
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -59,7 +60,7 @@ fun TaskDialog(initial: Task, defaultLead: Int, onSave: (Task) -> Unit, onDelete
     val context = LocalContext.current
     val isNew = initial.id == 0L
     var title by rememberSaveable { mutableStateOf(initial.title) }
-    var day by rememberSaveable { mutableStateOf(initial.day) }
+    var day by rememberSaveable { mutableLongStateOf(initial.day) }
     var time by rememberSaveable { mutableStateOf(initial.timeMinutes) }
     var remind by rememberSaveable { mutableStateOf(initial.remindMinutes) }
     var notes by rememberSaveable { mutableStateOf(initial.notes) }

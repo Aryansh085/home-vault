@@ -1,5 +1,6 @@
 package com.example.homevault.ui.items
 
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -68,7 +69,7 @@ fun AmcDialog(initial: Amc, defaultDays: Int, onSave: (Amc) -> Unit, onDelete: (
     var provider by rememberSaveable { mutableStateOf(initial.provider) }
     var number by rememberSaveable { mutableStateOf(initial.contractNumber) }
     var phone by rememberSaveable { mutableStateOf(initial.phone) }
-    var start by rememberSaveable { mutableStateOf(initial.startDate.takeIf { it > 0 } ?: todayMillis()) }
+    var start by rememberSaveable { mutableLongStateOf(initial.startDate.takeIf { it > 0 } ?: todayMillis()) }
     var end by rememberSaveable { mutableStateOf(initial.endDate.takeIf { it > 0 }) }
     var cost by rememberSaveable { mutableStateOf(initial.cost?.plain() ?: "") }
     var visits by rememberSaveable { mutableStateOf(initial.visitsIncluded?.toString() ?: "") }
@@ -126,7 +127,7 @@ fun AmcDialog(initial: Amc, defaultDays: Int, onSave: (Amc) -> Unit, onDelete: (
 @Composable
 fun ServiceDialog(initial: ServiceRecord, showKm: Boolean, defaultDays: Int, onSave: (ServiceRecord) -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
     val isNew = initial.id == 0L
-    var date by rememberSaveable { mutableStateOf(initial.date.takeIf { it > 0 } ?: todayMillis()) }
+    var date by rememberSaveable { mutableLongStateOf(initial.date.takeIf { it > 0 } ?: todayMillis()) }
     var description by rememberSaveable { mutableStateOf(initial.description) }
     var provider by rememberSaveable { mutableStateOf(initial.provider) }
     var cost by rememberSaveable { mutableStateOf(initial.cost?.plain() ?: "") }
