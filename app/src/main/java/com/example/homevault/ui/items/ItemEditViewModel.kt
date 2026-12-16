@@ -1,5 +1,6 @@
 package com.example.homevault.ui.items
 
+import com.example.homevault.data.knownVehicles
 import com.example.homevault.util.AppConfig
 import android.content.Context
 import android.net.Uri
@@ -66,6 +67,9 @@ class ItemEditViewModel(
     /** Whose papers are already stored: offered as one-tap choices for "Belongs to". */
     var knownHolders by mutableStateOf(emptyList<String>())
         private set
+    /** Registration numbers of saved vehicles: one-tap choices for a vehicle's papers and insurance. */
+    var knownVehicles by mutableStateOf(emptyList<String>())
+        private set
     val pending = mutableStateListOf<PendingDoc>()
 
     private var original: Item? = null
@@ -76,7 +80,8 @@ class ItemEditViewModel(
             val all = repo.items.observeAll().first()
             val used = all.filter { it.category.group == Group.HOME }.map { it.location }.filter { it.isNotBlank() }
             // Most-used first.
-            knownHolders = all.filter { it.category.group == Group.DOCUMENT }.map { it.location.trim() }.filter { it.isNotBlank() }
+            knownVehicles = knownVehicles(all)
+            knownHolders = all.filter { it.category.group == Group.DOCUMENT && it.category != Category.VEHICLE_PAPERS }.map { it.location.trim() }.filter { it.isNotBlank() }
                 .groupBy { it.lowercase() }.values.sortedByDescending { it.size }.map { it.first() }.take(AppConfig.MAX_SUGGESTIONS)
             knownLocations = (used + knownLocations).distinctBy { it.lowercase() }.take(AppConfig.MAX_SUGGESTIONS)
             if (itemId != 0L) {

@@ -1,5 +1,6 @@
 package com.example.homevault.ui.items
 
+import com.example.homevault.data.VEHICLE_PAPER_CATEGORIES
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material.icons.filled.FolderShared
 import com.example.homevault.data.addItemLabel
@@ -114,7 +115,7 @@ fun ItemEditScreen(itemId: Long, onDone: (Long?) -> Unit, onOpenPeople: () -> Un
     var more by rememberSaveable { mutableStateOf(false) }
     // Something already filled in below the fold: keep it visible.
     val extras = listOf(f.model, f.price, f.coverAmount, f.seller, f.notes).any { it.isNotBlank() } ||
-        (f.category.group != Group.DOCUMENT && (f.location.isNotBlank() || f.serial.isNotBlank()))
+        (f.category.group != Group.DOCUMENT && f.category !in VEHICLE_PAPER_CATEGORIES && (f.location.isNotBlank() || f.serial.isNotBlank()))
     BackHandler(enabled = itemId == 0L && !choosing) { choosing = true }
     if (choosing) {
         CategoryPicker(onPick = { c -> vm.update { it.copy(category = c) }; choosing = false }, onCancel = { onDone(null) }, onOpenPeople = onOpenPeople)
@@ -185,7 +186,13 @@ fun ItemEditScreen(itemId: Long, onDone: (Long?) -> Unit, onOpenPeople: () -> Un
             TextInput(f.name, { v -> vm.update { it.copy(name = v) } }, "${labels.name} *", supporting = "e.g. ${f.category.examples}")
             val isDoc = f.category.group == Group.DOCUMENT
             // Papers are sorted by whose they are, so ask that straight after what it is.
-            if (isDoc) HolderField(f.location, vm.knownHolders, labels) { v -> vm.update { it.copy(location = v) } }
+            // A vehicle's papers and insurance are filed under the vehicle: offer the saved ones.
+            val forVehicle = f.category in VEHICLE_PAPER_CATEGORIES
+            if (forVehicle) {
+                HolderField(f.location, vm.knownVehicles, labels.location ?: "Vehicle", "Registration number, e.g. MH 12 AB 1234") { v -> vm.update { it.copy(location = v) } }
+            } else if (isDoc) {
+                HolderField(f.location, vm.knownHolders, labels.location ?: "Belongs to", labels.locationHint) { v -> vm.update { it.copy(location = v) } }
+            }
             TextInput(f.brand, { v -> vm.update { it.copy(brand = v) } }, labels.brand)
             // A paper's number is the thing you look it up for.
             if (isDoc) TextInput(f.serial, { v -> vm.update { it.copy(serial = v) } }, labels.serial)
@@ -231,7 +238,7 @@ fun ItemEditScreen(itemId: Long, onDone: (Long?) -> Unit, onOpenPeople: () -> Un
                 SectionLabel("More details")
                 labels.model?.let { TextInput(f.model, { v -> vm.update { it.copy(model = v) } }, it) }
                 if (!isDoc) TextInput(f.serial, { v -> vm.update { it.copy(serial = v) } }, labels.serial)
-                if (!isDoc) labels.location?.let { TextInput(f.location, { v -> vm.update { it.copy(location = v) } }, it) }
+                if (!isDoc && !forVehicle) labels.location?.let { TextInput(f.location, { v -> vm.update { it.copy(location = v) } }, it) }
                 // Room suggestions only make sense for things kept around the house.
                 if (f.category.group == Group.HOME) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -324,16 +331,16 @@ private fun CategoryPicker(onPick: (Category) -> Unit, onCancel: () -> Unit, onO
                     }
                 }
             }
-            addItemSections.forEach { (section, list) ->
-                item(key = "group-$section") {
+            addItemSections.forEach { section ->
+                item(key = "group-${section.title}") {
                     Text(
-                        section,
+                        section.title,
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
                     )
                 }
-                items(list, key = { "cat-${it.name}" }) { c ->
+                items(section.categories, key = { "cat-${it.name}" }) { c ->
                     Card(onClick = { onPick(c) }, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(c.icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
@@ -346,6 +353,11 @@ private fun CategoryPicker(onPick: (Category) -> Unit, onCancel: () -> Unit, onO
                         }
                     }
                 }
+                section.hint?.let { hint ->
+                    item(key = "hint-${section.title}") {
+                        Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+                    }
+                }
             }
         }
     }
@@ -355,8 +367,8 @@ private fun CategoryPicker(onPick: (Category) -> Unit, onCancel: () -> Unit, onO
 /** "Belongs to", with the people and things already used on other papers one tap away. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun HolderField(value: String, known: List<String>, labels: com.example.homevault.data.Fields, onChange: (String) -> Unit) {
-    TextInput(value, onChange, labels.location ?: "Belongs to", supporting = labels.locationHint)
+private fun HolderField(value: String, known: List<String>, label: String, hint: String?, onChange: (String) -> Unit) {
+    TextInput(value, onChange, label, supporting = hint)
     val others = known.filter { !it.equals(value.trim(), true) }
     if (others.isNotEmpty()) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

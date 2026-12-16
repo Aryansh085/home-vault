@@ -1,5 +1,7 @@
 package com.example.homevault.ui.items
 
+import com.example.homevault.data.vehicleFolder
+import com.example.homevault.data.VehiclePaper
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -100,12 +102,21 @@ import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ItemDetailScreen(itemId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
+fun ItemDetailScreen(
+    itemId: Long,
+    onBack: () -> Unit,
+    onEdit: () -> Unit,
+    onOpenItem: (Long) -> Unit = {},
+    onOpenVehiclePapers: (VehiclePaper?) -> Unit = {},
+) {
     val vm = appViewModel { ItemDetailViewModel(it, it.repository, itemId) }
     val s by vm.state.collectAsStateWithLifecycle()
     val newDoc by vm.newDoc.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val lead by (context.applicationContext as HomeVaultApp).prefs.leadDays.collectAsStateWithLifecycle()
+    val app = context.applicationContext as HomeVaultApp
+    val lead by app.prefs.leadDays.collectAsStateWithLifecycle()
+    // Everything saved, to find a vehicle's Insurance, PUC and RC.
+    val allItems by remember { app.repository.items.observeAll() }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -172,6 +183,15 @@ fun ItemDetailScreen(itemId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
         ) {
             item { Header(item, warnDays(item, lead)) }
             item { DetailsCard(item) }
+            if (item.category.group == Group.VEHICLE) item {
+                VehiclePapersCard(
+                    vehicleFolder(item, allItems),
+                    lead,
+                    onOpen = onOpenItem,
+                    onAdd = { kind -> onOpenVehiclePapers(kind) },
+                    onOpenFolder = { onOpenVehiclePapers(null) },
+                )
+            }
             if (item.category.fields.hasOdometer) item {
                 OdometerCard(odometerReadings(item, s.services).lastOrNull(), kmStatus(item, s.services)) { odometerDialog = true }
             }

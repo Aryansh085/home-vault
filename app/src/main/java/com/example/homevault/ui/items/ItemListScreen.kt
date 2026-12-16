@@ -1,5 +1,6 @@
 package com.example.homevault.ui.items
 
+import com.example.homevault.data.vehicleFolder
 import com.example.homevault.ui.people.PersonNameDialog
 import com.example.homevault.ui.people.personFolders
 import com.example.homevault.ui.people.peopleFrom
@@ -150,6 +151,15 @@ fun ItemListScreen(onOpenItem: (Long) -> Unit, onAddItem: () -> Unit, onOpenNote
                                     ItemRow(hit.item, hit.where, warnDays(hit.item, lead), underHolder = true) { onOpenItem(hit.item.id) }
                                 }
                             }
+                    } else if (group == Group.VEHICLE && query.isBlank()) {
+                        // Each vehicle with its Insurance, PUC, RC and other papers tucked under it.
+                        shown.forEach { hit ->
+                            item(key = hit.item.id) { ItemRow(hit.item, hit.where, warnDays(hit.item, lead)) { onOpenItem(hit.item.id) } }
+                            val folder = vehicleFolder(hit.item, all)
+                            items(folder.all, key = { "v-${hit.item.id}-${it.id}" }) { p ->
+                                ItemRow(p, null, warnDays(p, lead), underHolder = true, indent = true) { onOpenItem(p.id) }
+                            }
+                        }
                     } else {
                         items(shown, key = { it.item.id }) { hit -> ItemRow(hit.item, hit.where, warnDays(hit.item, lead)) { onOpenItem(hit.item.id) } }
                     }
@@ -169,8 +179,9 @@ fun ItemListScreen(onOpenItem: (Long) -> Unit, onAddItem: () -> Unit, onOpenNote
 }
 
 @Composable
-private fun ItemRow(item: Item, where: String?, leadDays: Int, underHolder: Boolean = false, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+private fun ItemRow(item: Item, where: String?, leadDays: Int, underHolder: Boolean = false, indent: Boolean = false, onClick: () -> Unit) {
+    // Indented: a paper listed under its vehicle.
+    Card(Modifier.fillMaxWidth().padding(start = if (indent) 28.dp else 0.dp).clickable(onClick = onClick)) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             ItemThumb(item, Modifier.size(56.dp))
             Spacer(Modifier.width(14.dp))

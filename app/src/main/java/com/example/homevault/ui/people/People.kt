@@ -24,7 +24,8 @@ val Category.isPersonalInsurance: Boolean
     get() = this == Category.HEALTH_INSURANCE || this == Category.LIFE_INSURANCE || this == Category.TRAVEL_INSURANCE
 
 /** Whether an item belongs in Family documents at all. */
-val Item.isFamilyPaper: Boolean get() = category.group == Group.DOCUMENT || category.isPersonalInsurance
+val Item.isFamilyPaper: Boolean
+    get() = (category.group == Group.DOCUMENT && category != Category.VEHICLE_PAPERS) || category.isPersonalInsurance
 
 private val MEMBER_SEPARATORS = Regex("""\s*(?:,|&|/|\band\b)\s*""", RegexOption.IGNORE_CASE)
 

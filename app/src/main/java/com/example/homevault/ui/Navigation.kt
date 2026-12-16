@@ -1,5 +1,6 @@
 package com.example.homevault.ui
 
+import com.example.homevault.data.VehiclePaper
 import com.example.homevault.ui.people.PersonScreen
 import com.example.homevault.ui.people.PeopleScreen
 import android.net.Uri
@@ -72,6 +73,10 @@ private enum class Tab(val route: String, val label: String, val icon: ImageVect
 
 fun NavHostController.openItem(id: Long) = navigate("item/$id")
 fun NavHostController.editItem(id: Long = 0) = navigate("edit/$id")
+
+/** A vehicle's folder of papers; [add] opens straight to adding that one (its "Add PUC" etc.). */
+fun NavHostController.openVehiclePapers(vehicleId: Long, add: VehiclePaper? = null) =
+    navigate("vehicle/$vehicleId/papers?add=${add?.name.orEmpty()}")
 fun NavHostController.openNote(id: Long = 0) = navigate("note/$id")
 fun NavHostController.openPerson(name: String) = navigate("person?name=${Uri.encode(name)}")
 /** [day] is an epoch day; null opens today. */
@@ -195,7 +200,18 @@ fun HomeVaultNav(openItemId: Long?, openAlerts: Boolean, openTaskDay: Long?, onO
             }
             composable("item/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 val id = it.arguments!!.getLong("id")
-                ItemDetailScreen(itemId = id, onBack = nav::popBackStack, onEdit = { nav.editItem(id) })
+                ItemDetailScreen(itemId = id, onBack = nav::popBackStack, onEdit = { nav.editItem(id) }, onOpenItem = nav::openItem, onOpenVehiclePapers = { add -> nav.openVehiclePapers(id, add) })
+            }
+            composable(
+                "vehicle/{id}/papers?add={add}",
+                arguments = listOf(
+                    navArgument("id") { type = NavType.LongType },
+                    navArgument("add") { type = NavType.StringType; defaultValue = "" },
+                ),
+            ) {
+                val id = it.arguments!!.getLong("id")
+                val add = VehiclePaper.entries.firstOrNull { k -> k.name == it.arguments?.getString("add") }
+                PersonScreen(startName = "", onBack = { nav.popBackStack() }, onOpenItem = nav::openItem, vehicleId = id, startAdding = add)
             }
             composable("edit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 val id = it.arguments!!.getLong("id")

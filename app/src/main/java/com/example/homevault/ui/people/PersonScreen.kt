@@ -1,5 +1,13 @@
 package com.example.homevault.ui.people
 
+import com.example.homevault.data.vehicleRef
+import com.example.homevault.data.vehiclePaperKind
+import com.example.homevault.data.vehicleFolder
+import com.example.homevault.data.plateKey
+import com.example.homevault.data.VehiclePaper
+import androidx.compose.material.icons.filled.Toll
+import androidx.compose.material.icons.filled.Co2
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.FilterChip
@@ -178,9 +186,43 @@ private val DocPresets = listOf(
     OtherTile,
 )
 
+// ---- A vehicle's papers ----------------------------------------------------------------------
+
+private val VehicleInsurance = DocPreset(
+    "Vehicle insurance", Category.VEHICLE_INSURANCE, Icons.Default.VerifiedUser, listOf(Color(0xFF1565C0), Color(0xFF00ACC1)),
+    numberLabel = "Policy number", detailsHint = "Insurer, IDV, add-ons, claim helpline", expiryLabel = "Renews on", chip = "Insurance",
+)
+private val PucPaper = DocPreset(
+    "PUC", Category.VEHICLE_PAPERS, Icons.Default.Co2, listOf(Color(0xFF2E7D32), Color(0xFF66BB6A)),
+    numberLabel = "PUC certificate number", detailsHint = "Testing centre", expiryLabel = "Valid until",
+)
+private val RcPaper = DocPreset(
+    "RC", Category.VEHICLE_PAPERS, Icons.Default.Description, listOf(Color(0xFFE65100), Color(0xFFF9A825)),
+    numberLabel = "Registration number", detailsHint = "Owner's name, chassis and engine number", expiryLabel = "Valid until",
+)
+private val FastagPaper = DocPreset(
+    "FASTag", Category.VEHICLE_PAPERS, Icons.Default.Toll, listOf(Color(0xFF6A1B9A), Color(0xFFD81B60)),
+    numberLabel = "FASTag ID", detailsHint = "Issuing bank, linked account or wallet",
+)
+private val VehicleOtherTile = DocPreset(
+    "Other", Category.VEHICLE_PAPERS, Icons.Default.Description, listOf(Color(0xFF455A64), Color(0xFF78909C)),
+    expiryLabel = "Valid until (if it expires)",
+    nameSuggestions = listOf("Fitness certificate", "Permit", "Loan papers", "Service book"),
+)
+
+/** The tiles under "Add document" in a vehicle's folder. */
+private val VehicleDocPresets = listOf(VehicleInsurance, PucPaper, RcPaper, FastagPaper, VehicleOtherTile)
+
+/** The tile that a vehicle page's "Add PUC" etc. opens with. */
+private fun vehiclePreset(kind: VehiclePaper): DocPreset = when (kind) {
+    VehiclePaper.INSURANCE -> VehicleInsurance
+    VehiclePaper.PUC -> PucPaper
+    VehiclePaper.RC -> RcPaper
+}
+
 /** Papers with a fixed name, for the labels and icon of saved ones; includes names earlier versions offered. */
 private val NamedPapers: List<DocPreset> = DocPresets.filter { it.kinds.isEmpty() && it.nameSuggestions == null } +
-    InsuranceTile.kinds +
+    InsuranceTile.kinds + listOf(VehicleInsurance, PucPaper, RcPaper, FastagPaper) +
     listOf(
         DocPreset("Degree / marksheet", Category.CERTIFICATE, Icons.Default.School, CertificateTile.colors, numberLabel = "Roll / registration number", detailsHint = "University or board, year, marks or grade"),
         DocPreset("Birth certificate", Category.CERTIFICATE, Icons.Default.ChildCare, CertificateTile.colors, numberLabel = "Registration number", detailsHint = "Date and place of birth, issued by"),
@@ -191,10 +233,14 @@ private fun presetFor(item: Item): DocPreset =
     NamedPapers.firstOrNull { it.name.equals(item.name.trim(), ignoreCase = true) }
         ?: InsuranceTile.kinds.firstOrNull { it.category == item.category }
         ?: CertificateTile.takeIf { item.category == Category.CERTIFICATE }
+        ?: VehicleInsurance.takeIf { item.category == Category.VEHICLE_INSURANCE }
+        ?: vehiclePaperKind(item)?.let(::vehiclePreset)
+        ?: VehicleOtherTile.takeIf { item.category == Category.VEHICLE_PAPERS }
         ?: OtherTile
 
 /** The icon for a paper: its preset's, or its category's for anything else. */
-private fun paperIcon(item: Item): ImageVector = presetFor(item).let { if (it === OtherTile) item.category.icon else it.icon }
+private fun paperIcon(item: Item): ImageVector =
+    presetFor(item).let { if (it === OtherTile || it === VehicleOtherTile) item.category.icon else it.icon }
 
 /** Easier to read out: "1234 5678 9012" for a 12-digit Aadhaar number, anything else as typed. */
 fun displayNumber(number: String): String {
@@ -222,14 +268,32 @@ sealed interface AddTarget {
     data class Pages(val itemId: Long, val name: String) : AddTarget
 }
 
-class PersonViewModel(private val repo: Repository, startName: String) : ViewModel() {
+/**
+ * A folder of papers: a person's ([startName]), or a vehicle's when [vehicleId] is set. A vehicle's folder
+ * holds the papers filed under its registration number or name; new ones are filed under its number.
+ */
+class PersonViewModel(private val repo: Repository, startName: String, private val vehicleId: Long? = null) : ViewModel() {
     var name by mutableStateOf(startName.trim())
         private set
     private val key = MutableStateFlow(personKey(startName))
 
     val person: StateFlow<Person?> = combine(repo.items.observeAll(), repo.documents.observeAll(), key) { items, docs, k ->
-        peopleFrom(items, docs).firstOrNull { it.key == k } ?: Person(k, name, emptyList())
+        if (vehicleId == null) {
+            peopleFrom(items, docs).firstOrNull { it.key == k } ?: Person(k, name, emptyList())
+        } else {
+            val vehicle = items.firstOrNull { it.id == vehicleId } ?: return@combine null
+            val files = docs.groupBy { it.itemId }
+            Person(
+                key = plateKey(vehicleRef(vehicle)),
+                name = vehicle.name,
+                papers = vehicleFolder(vehicle, items).all.sortedBy { it.name.lowercase() }
+                    .map { Paper(it, files[it.id].orEmpty().sortedBy { f -> f.addedAt }) },
+            )
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Where new papers are filed: the person's name, or the vehicle's registration number. */
+    private suspend fun holder(): String = vehicleId?.let { id -> repo.items.get(id)?.let(::vehicleRef) } ?: name
 
     /** Waiting for the camera or file picker to come back with pages for this. */
     var awaiting: AddTarget? = null
@@ -277,7 +341,7 @@ class PersonViewModel(private val repo: Repository, startName: String) : ViewMod
         val same = person.value?.papers?.firstOrNull { it.item.name.equals(t.name, ignoreCase = true) }?.item
         if (same == null) {
             return repo.items.insert(
-                Item(name = t.name, category = t.category, location = name, serialNumber = number, notes = details, warrantyUntil = t.input.expiry),
+                Item(name = t.name, category = t.category, location = holder(), serialNumber = number, notes = details, warrantyUntil = t.input.expiry),
             )
         }
         val updated = same.copy(
@@ -319,17 +383,32 @@ class PersonViewModel(private val repo: Repository, startName: String) : ViewMod
 /** One person's folder: each of their papers with its pages, and a big "Add document" button. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PersonScreen(startName: String, onBack: () -> Unit, onOpenItem: (Long) -> Unit) {
-    val vm = appViewModel { PersonViewModel(it.repository, startName) }
+fun PersonScreen(
+    startName: String,
+    onBack: () -> Unit,
+    onOpenItem: (Long) -> Unit,
+    vehicleId: Long? = null,
+    startAdding: VehiclePaper? = null,
+) {
+    val vm = appViewModel { PersonViewModel(it.repository, startName, vehicleId) }
+    val isVehicle = vehicleId != null
+    val presets = if (isVehicle) VehicleDocPresets else DocPresets
     val app = LocalContext.current.applicationContext as HomeVaultApp
     val person by vm.person.collectAsStateWithLifecycle()
     val lead by app.prefs.leadDays.collectAsStateWithLifecycle()
-    val unassigned = personKey(startName).isEmpty()
+    val unassigned = !isVehicle && personKey(startName).isEmpty()
+    // The folder's name: the person's, or the vehicle's (it can be renamed on the vehicle's page).
+    val title = if (isVehicle) person?.name.orEmpty() else vm.name
 
     // Adding: pick what it is, then camera or files.
     var choosingType by rememberSaveable { mutableStateOf(false) }
     var source by remember { mutableStateOf<AddTarget?>(null) }
     var newTile by remember { mutableStateOf<DocPreset?>(null) }
+    // Opened from a vehicle page's "Add PUC" etc.: straight to that paper's form, once.
+    var startedAdding by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(startAdding) {
+        if (startAdding != null && !startedAdding) { newTile = vehiclePreset(startAdding); startedAdding = true }
+    }
     var editing by remember { mutableStateOf<Item?>(null) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<ItemDocument?>(null) }
@@ -351,17 +430,19 @@ fun PersonScreen(startName: String, onBack: () -> Unit, onOpenItem: (Long) -> Un
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(personKey(vm.name), vm.name, 38)
+                        if (isVehicle) VehicleBadge(38) else Avatar(personKey(vm.name), vm.name, 38)
                         Spacer(Modifier.width(12.dp))
                         Column {
-                            Text(vm.name.ifEmpty { "Not assigned" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(title.ifEmpty { "Not assigned" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             person?.takeIf { it.papers.isNotEmpty() }?.let { Text(folderSummary(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     }
                 },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 actions = {
-                    if (!unassigned && person?.papers?.isNotEmpty() == true) {
+                    if (isVehicle) {
+                        TextButton(onClick = { onOpenItem(vehicleId!!) }) { Text("Vehicle") }
+                    } else if (!unassigned && person?.papers?.isNotEmpty() == true) {
                         IconButton(onClick = { renaming = true }) { Icon(Icons.Default.Edit, "Rename ${vm.name}") }
                     }
                 },
@@ -394,7 +475,8 @@ fun PersonScreen(startName: String, onBack: () -> Unit, onOpenItem: (Long) -> Un
                 Text("No documents yet", style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Tap Add document to save ${vm.name}'s Aadhaar, PAN, passport or any other paper. You can add the front, the back and as many pages as you need.",
+                    if (isVehicle) "Tap Add document to save this vehicle's insurance, PUC, RC, FASTag or any other paper. You can add as many pages and photos as you need."
+                    else "Tap Add document to save ${vm.name}'s Aadhaar, PAN, passport or any other paper. You can add the front, the back and as many pages as you need.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -424,11 +506,11 @@ fun PersonScreen(startName: String, onBack: () -> Unit, onOpenItem: (Long) -> Un
     if (choosingType) {
         PresetPicker(
             title = "Which document?",
-            presets = DocPresets.map { Preset(it.name, it.icon, it.colors) },
+            presets = presets.map { Preset(it.chip, it.icon, it.colors) },
             tileHeight = 104.dp,
             onPick = { i ->
                 choosingType = false
-                newTile = DocPresets[i]
+                newTile = presets[i]
             },
             onDismiss = { choosingType = false },
         )
@@ -438,9 +520,9 @@ fun PersonScreen(startName: String, onBack: () -> Unit, onOpenItem: (Long) -> Un
         fun target(input: PaperInput) = AddTarget.NewPaper(input.name, input.category ?: tile.category, input)
         PaperDetailsDialog(
             title = when (tile) {
-                InsuranceTile -> "Add insurance"
+                InsuranceTile, VehicleInsurance -> "Add insurance"
                 CertificateTile -> "Add a certificate"
-                OtherTile -> "Add another document"
+                OtherTile, VehicleOtherTile -> "Add another document"
                 else -> "Add ${tile.name}"
             },
             preset = tile,
@@ -716,4 +798,13 @@ private fun AddPageTile(onClick: () -> Unit) {
         }
         Text(" ", style = MaterialTheme.typography.labelSmall)
     }
+}
+
+/** A vehicle folder's round badge, in place of a person's initial. */
+@Composable
+private fun VehicleBadge(size: Int) {
+    Box(
+        Modifier.size(size.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF37474F), Color(0xFF78909C)))),
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Default.DirectionsCar, null, tint = Color.White, modifier = Modifier.size((size * 0.55f).dp)) }
 }

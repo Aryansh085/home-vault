@@ -30,18 +30,19 @@ class CategoryMergeTest {
     @Test
     fun addItemLeavesPersonalIdsToFamilyDocuments() {
         assertEquals(false, com.example.homevault.data.addItemCategories.contains(com.example.homevault.data.Category.ID_DOCUMENT))
-        // Papers about things stay.
-        assertEquals(true, com.example.homevault.data.addItemCategories.contains(com.example.homevault.data.Category.VEHICLE_PAPERS))
+        // A vehicle's papers are added from the vehicle's page.
+        assertEquals(false, com.example.homevault.data.addItemCategories.contains(com.example.homevault.data.Category.VEHICLE_PAPERS))
     }
 
     @Test
-    fun addItemHasThreeSectionsAndTenChoices() {
+    fun addItemHasThreeSectionsAndEightChoices() {
         val sections = com.example.homevault.data.addItemSections
-        assertEquals(listOf("Home", "Vehicles", "Bills"), sections.map { it.first })
+        assertEquals(listOf("Home", "Vehicles", "Bills"), sections.map { it.title })
         val all = com.example.homevault.data.addItemCategories
-        assertEquals(10, all.size)
+        assertEquals(8, all.size)
+        assertEquals(listOf(Category.VEHICLE), sections.single { it.title == "Vehicles" }.categories)
         // Personal cover is added from Family documents; nothing retired is offered.
-        listOf(Category.HEALTH_INSURANCE, Category.LIFE_INSURANCE, Category.TRAVEL_INSURANCE, Category.UTILITY)
+        listOf(Category.HEALTH_INSURANCE, Category.LIFE_INSURANCE, Category.TRAVEL_INSURANCE, Category.UTILITY, Category.VEHICLE_INSURANCE)
             .forEach { assertEquals("$it offered", false, it in all) }
         assertEquals(true, all.all { it.mergedInto == null })
     }

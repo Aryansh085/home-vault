@@ -134,16 +134,22 @@ val pickableCategories: List<Category> = Category.entries.filter { it.mergedInto
  * "Add item", grouped by what a thing is about rather than by kind of paper. A person's IDs and their
  * health, life and travel cover are added from Family documents instead (they still show in My things).
  */
-val addItemSections: List<Pair<String, List<Category>>> = listOf(
-    "Home" to listOf(
-        Category.APPLIANCE, Category.FURNITURE, Category.HOME_INSURANCE,
-        Category.DEVICE_PROTECTION, Category.CERTIFICATE, Category.OTHER,
+data class AddItemSection(val title: String, val categories: List<Category>, val hint: String? = null)
+
+val addItemSections: List<AddItemSection> = listOf(
+    AddItemSection(
+        "Home",
+        listOf(
+            Category.APPLIANCE, Category.FURNITURE, Category.HOME_INSURANCE,
+            Category.DEVICE_PROTECTION, Category.CERTIFICATE, Category.OTHER,
+        ),
     ),
-    "Vehicles" to listOf(Category.VEHICLE, Category.VEHICLE_PAPERS, Category.VEHICLE_INSURANCE),
-    "Bills" to listOf(Category.SUBSCRIPTION),
+    // Insurance, PUC and RC are added from the vehicle's own page, already linked to it.
+    AddItemSection("Vehicles", listOf(Category.VEHICLE), hint = "Add its insurance, PUC and RC from the vehicle's page after saving it."),
+    AddItemSection("Bills", listOf(Category.SUBSCRIPTION)),
 )
 
-val addItemCategories: List<Category> = addItemSections.flatMap { it.second }
+val addItemCategories: List<Category> = addItemSections.flatMap { it.categories }
 
 /** In "Add item", certificates are the home's: fire NOC, lift licence, gas connection. */
 val Category.addItemLabel: String
