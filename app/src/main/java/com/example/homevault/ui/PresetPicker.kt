@@ -1,5 +1,8 @@
 package com.example.homevault.ui
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,20 +34,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 
 /** One big colourful tile in a [PresetPicker]. */
 data class Preset(val label: String, val icon: ImageVector, val colors: List<Color>)
 
 /** "Pick a ready-made one or Other": big gradient tiles, two to a row, in a dialog. */
 @Composable
-fun PresetPicker(title: String, presets: List<Preset>, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+fun PresetPicker(title: String, presets: List<Preset>, onPick: (Int) -> Unit, onDismiss: () -> Unit, tileHeight: Dp = 124.dp) {
     Dialog(onDismissRequest = onDismiss) {
         Card(shape = RoundedCornerShape(28.dp)) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Scrolls when there are many choices or the text is large.
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(title, style = MaterialTheme.typography.titleLarge)
                 presets.withIndex().chunked(2).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        row.forEach { (i, p) -> PresetTile(p, Modifier.weight(1f)) { onPick(i) } }
+                    // Tiles in a row share the height of the tallest, so a two-line name is never cut off.
+                    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        row.forEach { (i, p) -> PresetTile(p, Modifier.weight(1f).fillMaxHeight().heightIn(min = tileHeight)) { onPick(i) } }
                     }
                 }
                 TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Cancel") }
@@ -57,7 +65,7 @@ fun PresetPicker(title: String, presets: List<Preset>, onPick: (Int) -> Unit, on
 private fun PresetTile(p: Preset, modifier: Modifier, onClick: () -> Unit) {
     Card(
         onClick = onClick,
-        modifier = modifier.height(124.dp),
+        modifier = modifier,
         shape = RoundedCornerShape(20.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
     ) {

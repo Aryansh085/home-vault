@@ -342,6 +342,14 @@ fun rememberFilePicker(onPicked: (Uri) -> Unit): (Array<String>) -> Unit {
     return { types -> app.lock.expectReturn(); launcher.launch(types) }
 }
 
+/** Like [rememberFilePicker], but lets the user pick several files at once. */
+@Composable
+fun rememberMultiFilePicker(onPicked: (List<Uri>) -> Unit): (Array<String>) -> Unit {
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> onPicked(uris) }
+    val app = LocalContext.current.applicationContext as HomeVaultApp
+    return { types -> app.lock.expectReturn(); launcher.launch(types) }
+}
+
 fun openFile(context: Context, file: File, mime: String) {
     val app = context.applicationContext as HomeVaultApp
     val intent = Intent(Intent.ACTION_VIEW)

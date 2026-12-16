@@ -1,5 +1,7 @@
 package com.example.homevault.ui.home
 
+import androidx.compose.material.icons.filled.FolderShared
+import com.example.homevault.ui.people.peopleFrom
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,6 +63,7 @@ data class HomeState(
     val itemCount: Int = 0,
     val noteCount: Int = 0,
     val taskCount: Int = 0,
+    val peopleCount: Int = 0,
 )
 
 class HomeViewModel(app: HomeVaultApp) : ViewModel() {
@@ -73,6 +76,7 @@ class HomeViewModel(app: HomeVaultApp) : ViewModel() {
             loaded = true,
             itemCount = items.size,
             noteCount = notes.size,
+            peopleCount = peopleFrom(items, emptyList()).count { it.key.isNotEmpty() },
             taskCount = taskCount,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeState())
@@ -82,6 +86,7 @@ class HomeViewModel(app: HomeVaultApp) : ViewModel() {
 private val ItemGradient = listOf(Color(0xFF1565C0), Color(0xFF00ACC1))
 private val NoteGradient = listOf(Color(0xFFE65100), Color(0xFFF9A825))
 private val TaskGradient = listOf(Color(0xFF6A1B9A), Color(0xFFD81B60))
+private val PeopleGradient = listOf(Color(0xFF2E7D32), Color(0xFF00897B))
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,6 +95,7 @@ fun HomeScreen(
     onAddNote: () -> Unit,
     onAddTask: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenPeople: () -> Unit,
 ) {
     val vm = appViewModel { HomeViewModel(it) }
     val s by vm.state.collectAsStateWithLifecycle()
@@ -143,6 +149,14 @@ fun HomeScreen(
                 icon = Icons.Default.AddTask,
                 colors = TaskGradient,
                 onClick = onAddTask,
+            )
+            AddTile(
+                title = "Family documents",
+                subtitle = "Aadhaar, PAN, passport… for each person",
+                count = when (s.peopleCount) { 0 -> null; 1 -> "1 person's folder"; else -> "${s.peopleCount} people's folders" },
+                icon = Icons.Default.FolderShared,
+                colors = PeopleGradient,
+                onClick = onOpenPeople,
             )
         }
     }

@@ -1,5 +1,8 @@
 package com.example.homevault.ui
 
+import com.example.homevault.ui.people.PersonScreen
+import com.example.homevault.ui.people.PeopleScreen
+import android.net.Uri
 import androidx.compose.foundation.layout.padding
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -70,6 +73,7 @@ private enum class Tab(val route: String, val label: String, val icon: ImageVect
 fun NavHostController.openItem(id: Long) = navigate("item/$id")
 fun NavHostController.editItem(id: Long = 0) = navigate("edit/$id")
 fun NavHostController.openNote(id: Long = 0) = navigate("note/$id")
+fun NavHostController.openPerson(name: String) = navigate("person?name=${Uri.encode(name)}")
 /** [day] is an epoch day; null opens today. */
 fun NavHostController.openPlanner(day: Long? = null, add: Boolean = false) = navigate("planner?day=${day ?: -1}&add=$add")
 
@@ -160,15 +164,21 @@ fun HomeVaultNav(openItemId: Long?, openAlerts: Boolean, openTaskDay: Long?, onO
                     onAddNote = { nav.openNote() },
                     onAddTask = { nav.openPlanner(add = true) },
                     onOpenSettings = { nav.navigate("settings") },
+                    onOpenPeople = { nav.navigate("people") },
                 )
             }
             composable(Tab.ITEMS.route) {
-                ItemListScreen(onOpenItem = nav::openItem, onAddItem = { nav.editItem() }, onOpenNote = nav::openNote)
+                ItemListScreen(onOpenItem = nav::openItem, onAddItem = { nav.editItem() }, onOpenNote = nav::openNote, onOpenPerson = nav::openPerson)
             }
             composable(Tab.NOTES.route) { NotesScreen(onOpenNote = nav::openNote, onAddNote = { nav.openNote() }) }
             composable(Tab.ALERTS.route) { AlertsScreen(onOpenItem = nav::openItem) }
             composable(Tab.TASKS.route) { PlannerScreen(initialDay = null, onBack = null) }
             composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }) }
+            // Family documents: one folder per person.
+            composable("people") { PeopleScreen(onBack = { nav.popBackStack() }, onOpenPerson = nav::openPerson) }
+            composable("person?name={name}", arguments = listOf(navArgument("name") { type = NavType.StringType; defaultValue = "" })) {
+                PersonScreen(startName = it.arguments?.getString("name").orEmpty(), onBack = { nav.popBackStack() }, onOpenItem = nav::openItem)
+            }
             // A specific day (from a reminder), or "Add task" from Home.
             composable(
                 "planner?day={day}&add={add}",

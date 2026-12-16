@@ -1,0 +1,444 @@
+package com.example.homevault.ui.people
+
+import android.net.Uri
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.ChildCare
+import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FlightTakeoff
+import androidx.compose.material.icons.filled.FolderShared
+import androidx.compose.material.icons.filled.HowToVote
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import coil.compose.AsyncImage
+import com.example.homevault.HomeVaultApp
+import com.example.homevault.data.Category
+import com.example.homevault.data.DocType
+import com.example.homevault.data.Item
+import com.example.homevault.data.ItemDocument
+import com.example.homevault.data.Repository
+import com.example.homevault.ui.Preset
+import com.example.homevault.ui.PresetPicker
+import com.example.homevault.ui.PhotoViewer
+import com.example.homevault.ui.StatusPill
+import com.example.homevault.ui.appViewModel
+import com.example.homevault.ui.expiryStatus
+import com.example.homevault.ui.icon
+import com.example.homevault.ui.openFile
+import com.example.homevault.ui.rememberCamera
+import com.example.homevault.ui.rememberMultiFilePicker
+import com.example.homevault.ui.warnDays
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.io.File
+
+/** The papers people usually keep, each saved as a document of [category]. */
+private data class DocPreset(val name: String, val category: Category, val icon: ImageVector, val colors: List<Color>)
+
+private val DocPresets = listOf(
+    DocPreset("Aadhaar card", Category.ID_DOCUMENT, Icons.Default.Badge, listOf(Color(0xFFE65100), Color(0xFFF9A825))),
+    DocPreset("PAN card", Category.ID_DOCUMENT, Icons.Default.CreditCard, listOf(Color(0xFF1565C0), Color(0xFF00ACC1))),
+    DocPreset("Passport", Category.ID_DOCUMENT, Icons.Default.FlightTakeoff, listOf(Color(0xFF283593), Color(0xFF7E57C2))),
+    DocPreset("Driving licence", Category.ID_DOCUMENT, Icons.Default.DirectionsCar, listOf(Color(0xFF2E7D32), Color(0xFF00897B))),
+    DocPreset("Voter ID", Category.ID_DOCUMENT, Icons.Default.HowToVote, listOf(Color(0xFF6A1B9A), Color(0xFFD81B60))),
+    DocPreset("Degree / marksheet", Category.CERTIFICATE, Icons.Default.School, listOf(Color(0xFFC62828), Color(0xFFFF7043))),
+    DocPreset("Birth certificate", Category.CERTIFICATE, Icons.Default.ChildCare, listOf(Color(0xFF00838F), Color(0xFF26A69A))),
+    DocPreset("Other", Category.ID_DOCUMENT, Icons.Default.Description, listOf(Color(0xFF455A64), Color(0xFF78909C))),
+)
+
+/** The icon for a paper: its preset's if the name matches one, otherwise its category's. */
+private fun paperIcon(item: Item): ImageVector =
+    DocPresets.firstOrNull { it.name.equals(item.name, ignoreCase = true) && it.name != "Other" }?.icon ?: item.category.icon
+
+/** What the camera or file picker is adding to. */
+sealed interface AddTarget {
+    data class NewPaper(val name: String, val category: Category) : AddTarget
+    data class Pages(val itemId: Long, val name: String) : AddTarget
+}
+
+class PersonViewModel(private val repo: Repository, startName: String) : ViewModel() {
+    var name by mutableStateOf(startName.trim())
+        private set
+    private val key = MutableStateFlow(personKey(startName))
+
+    val person: StateFlow<Person?> = combine(repo.items.observeAll(), repo.documents.observeAll(), key) { items, docs, k ->
+        peopleFrom(items, docs).firstOrNull { it.key == k } ?: Person(k, name, emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Waiting for the camera or file picker to come back with pages for this. */
+    var awaiting: AddTarget? = null
+
+    /** After saving: the paper's id and a message, offering to add another page. */
+    var saved by mutableStateOf<Pair<Long, String>?>(null)
+
+    fun photoTaken(file: File) = add(listOf(file to "image/jpeg"))
+
+    fun filesPicked(uris: List<Uri>) = viewModelScope.launch {
+        val files = uris.mapNotNull { repo.importFile(it, "doc") }
+        if (files.isEmpty()) awaiting = null else add(files)
+    }
+
+    private fun add(files: List<Pair<File, String>>) = viewModelScope.launch {
+        val target = awaiting ?: run { files.forEach { it.first.delete() }; return@launch }
+        awaiting = null
+        val (itemId, paperName) = when (target) {
+            is AddTarget.Pages -> target.itemId to target.name
+            // Picking "Aadhaar card" again for the same person adds pages to the one already there.
+            is AddTarget.NewPaper -> {
+                val same = person.value?.papers?.firstOrNull { it.item.name.equals(target.name, ignoreCase = true) }
+                (same?.item?.id ?: repo.items.insert(Item(name = target.name, category = target.category, location = name))) to target.name
+            }
+        }
+        val before = repo.documents.forItemOnce(itemId).size
+        files.forEachIndexed { i, (file, mime) ->
+            repo.documents.insert(
+                ItemDocument(
+                    itemId = itemId,
+                    type = if (mime.startsWith("image/")) DocType.PHOTO else DocType.OTHER,
+                    title = "Page ${before + i + 1}",
+                    filePath = file.absolutePath,
+                    mimeType = mime,
+                ),
+            )
+        }
+        val pages = if (files.size == 1) "1 page" else "${files.size} pages"
+        saved = itemId to "Saved $pages to $paperName"
+    }
+
+    /** Renames the person on every one of their papers. */
+    fun rename(newName: String) = viewModelScope.launch {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return@launch
+        person.value?.papers?.forEach { repo.items.upsert(it.item.copy(location = trimmed)) }
+        name = trimmed
+        key.value = personKey(trimmed)
+    }
+}
+
+/** One person's folder: each of their papers with its pages, and a big "Add document" button. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PersonScreen(startName: String, onBack: () -> Unit, onOpenItem: (Long) -> Unit) {
+    val vm = appViewModel { PersonViewModel(it.repository, startName) }
+    val app = LocalContext.current.applicationContext as HomeVaultApp
+    val person by vm.person.collectAsStateWithLifecycle()
+    val lead by app.prefs.leadDays.collectAsStateWithLifecycle()
+    val unassigned = personKey(startName).isEmpty()
+
+    // Adding: pick what it is, then camera or files.
+    var choosingType by rememberSaveable { mutableStateOf(false) }
+    var namingOther by rememberSaveable { mutableStateOf(false) }
+    var source by remember { mutableStateOf<AddTarget?>(null) }
+    var renaming by rememberSaveable { mutableStateOf(false) }
+    var viewing by remember { mutableStateOf<ItemDocument?>(null) }
+    val camera = rememberCamera("doc") { vm.photoTaken(it) }
+    val picker = rememberMultiFilePicker { vm.filesPicked(it) }
+    val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current
+
+    // Aadhaar, licence etc. have a back side: offer to add it straight away.
+    LaunchedEffect(vm.saved) {
+        val (itemId, text) = vm.saved ?: return@LaunchedEffect
+        val name = person?.papers?.firstOrNull { it.item.id == itemId }?.item?.name.orEmpty()
+        val r = snackbar.showSnackbar(text, actionLabel = "Add another page", duration = SnackbarDuration.Long)
+        vm.saved = null
+        if (r == SnackbarResult.ActionPerformed) source = AddTarget.Pages(itemId, name)
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(personKey(vm.name), vm.name, 38)
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(vm.name.ifEmpty { "Not assigned" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            person?.takeIf { it.papers.isNotEmpty() }?.let { Text(folderSummary(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }
+                    }
+                },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                actions = {
+                    if (!unassigned && person?.papers?.isNotEmpty() == true) {
+                        IconButton(onClick = { renaming = true }) { Icon(Icons.Default.Edit, "Rename ${vm.name}") }
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            if (!unassigned) Surface(tonalElevation = 3.dp) {
+                Button(
+                    onClick = { choosingType = true },
+                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp).height(56.dp),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Icon(Icons.Default.Add, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Add document", style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        val p = person ?: return@Scaffold
+        if (p.papers.isEmpty()) {
+            Column(
+                Modifier.padding(padding).fillMaxSize().padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(Icons.Default.FolderShared, null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.height(12.dp))
+                Text("No documents yet", style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Tap Add document to save ${vm.name}'s Aadhaar, PAN, passport or any other paper. You can add the front, the back and as many pages as you need.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            return@Scaffold
+        }
+        LazyColumn(
+            Modifier.padding(padding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(p.papers, key = { it.item.id }) { paper ->
+                PaperCard(
+                    paper,
+                    leadDays = warnDays(paper.item, lead),
+                    onOpen = { onOpenItem(paper.item.id) },
+                    onView = { doc ->
+                        if (doc.mimeType.startsWith("image/")) viewing = doc else openFile(context, File(doc.filePath), doc.mimeType)
+                    },
+                    onAddPage = { source = AddTarget.Pages(paper.item.id, paper.item.name) },
+                )
+            }
+        }
+    }
+
+    if (choosingType) {
+        PresetPicker(
+            title = "Which document?",
+            presets = DocPresets.map { Preset(it.name, it.icon, it.colors) },
+            tileHeight = 104.dp,
+            onPick = { i ->
+                choosingType = false
+                val d = DocPresets[i]
+                if (d.name == "Other") namingOther = true else source = AddTarget.NewPaper(d.name, d.category)
+            },
+            onDismiss = { choosingType = false },
+        )
+    }
+    if (namingOther) {
+        PersonNameDialog(
+            title = "Name of the document",
+            confirm = "Next",
+            label = "Document name",
+            placeholder = "e.g. Ration card, Marriage certificate",
+            onDone = { namingOther = false; source = AddTarget.NewPaper(it, Category.ID_DOCUMENT) },
+            onDismiss = { namingOther = false },
+        )
+    }
+    source?.let { target ->
+        val title = when (target) {
+            is AddTarget.NewPaper -> "Add ${target.name}"
+            is AddTarget.Pages -> "Add a page to ${target.name}"
+        }
+        SourceDialog(
+            title = title,
+            onCamera = { vm.awaiting = target; source = null; camera() },
+            onFiles = { vm.awaiting = target; source = null; picker(arrayOf("image/*", "application/pdf")) },
+            onDismiss = { source = null },
+        )
+    }
+    if (renaming) {
+        PersonNameDialog(
+            title = "Rename",
+            initial = vm.name,
+            confirm = "Rename",
+            onDone = { renaming = false; vm.rename(it) },
+            onDismiss = { renaming = false },
+        )
+    }
+    viewing?.let { doc -> PhotoViewer(File(doc.filePath), doc.title) { viewing = null } }
+}
+
+/** Two big choices: take a photo, or pick photos / PDFs already on the phone. */
+@Composable
+private fun SourceDialog(title: String, onCamera: () -> Unit, onFiles: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(onClick = onCamera, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(16.dp)) {
+                    Icon(Icons.Default.CameraAlt, null); Spacer(Modifier.width(10.dp)); Text("Take a photo", style = MaterialTheme.typography.titleMedium)
+                }
+                FilledTonalButton(onClick = onFiles, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(16.dp)) {
+                    Icon(Icons.Default.PhotoLibrary, null); Spacer(Modifier.width(10.dp)); Text("Choose photos or PDFs", style = MaterialTheme.typography.titleMedium)
+                }
+                Text(
+                    "You can pick several at once, for example the front and the back.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun PaperCard(paper: Paper, leadDays: Int, onOpen: () -> Unit, onView: (ItemDocument) -> Unit, onAddPage: () -> Unit) {
+    val item = paper.item
+    Card(shape = RoundedCornerShape(20.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) { Icon(paperIcon(item), null, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(item.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val pages = when (paper.files.size) { 0 -> "No pages yet"; 1 -> "1 page"; else -> "${paper.files.size} pages" }
+                Text(
+                    listOf(item.serialNumber, pages).filter { it.isNotBlank() }.joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            expiryStatus(item.category, item.warrantyUntil, leadDays)?.let { StatusPill(it) }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Details", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        LazyRow(
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 14.dp, top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(paper.files, key = { it.id }) { doc -> PageThumb(doc) { onView(doc) } }
+            item(key = "add") { AddPageTile(onAddPage) }
+        }
+    }
+}
+
+private val ThumbShape = RoundedCornerShape(12.dp)
+private val ThumbModifier = Modifier.width(92.dp).height(116.dp)
+
+@Composable
+private fun PageThumb(doc: ItemDocument, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(ThumbModifier.clip(ThumbShape).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+            if (doc.mimeType.startsWith("image/")) {
+                AsyncImage(File(doc.filePath), doc.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Default.PictureAsPdf, null, Modifier.size(36.dp), tint = Color(0xFFD32F2F))
+                    Text("PDF", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+        Text(doc.title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    }
+}
+
+@Composable
+private fun AddPageTile(onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Surface(
+            onClick = onClick,
+            shape = ThumbShape,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+            modifier = ThumbModifier,
+        ) {
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF1565C0), Color(0xFF00ACC1)))),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Default.Add, null, tint = Color.White) }
+                Spacer(Modifier.height(6.dp))
+                Text("Add page", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+        Text(" ", style = MaterialTheme.typography.labelSmall)
+    }
+}

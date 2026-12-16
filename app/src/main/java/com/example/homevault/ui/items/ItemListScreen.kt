@@ -1,5 +1,8 @@
 package com.example.homevault.ui.items
 
+import com.example.homevault.ui.people.PersonNameDialog
+import com.example.homevault.ui.people.personFolders
+import com.example.homevault.ui.people.peopleFrom
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,7 +68,7 @@ import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ItemListScreen(onOpenItem: (Long) -> Unit, onAddItem: () -> Unit, onOpenNote: (Long) -> Unit) {
+fun ItemListScreen(onOpenItem: (Long) -> Unit, onAddItem: () -> Unit, onOpenNote: (Long) -> Unit, onOpenPerson: (String) -> Unit) {
     val app = LocalContext.current.applicationContext as HomeVaultApp
     val repo = app.repository
     val items by repo.items.observeAll().collectAsStateWithLifecycle(initialValue = null)
@@ -76,6 +79,7 @@ fun ItemListScreen(onOpenItem: (Long) -> Unit, onAddItem: () -> Unit, onOpenNote
     val lead by app.prefs.leadDays.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var group by rememberSaveable { mutableStateOf<Group?>(null) }
+    var addingPerson by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("My things") }) },
@@ -126,8 +130,11 @@ fun ItemListScreen(onOpenItem: (Long) -> Unit, onAddItem: () -> Unit, onOpenNote
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (group == Group.DOCUMENT) {
-                        // Papers sorted by whose they are: "Papa", "Riya", "Honda City", then the rest.
+                    if (group == Group.DOCUMENT && query.isBlank()) {
+                        // One folder per person; each opens their papers with all the pages.
+                        personFolders(peopleFrom(all, documents), onOpen = { onOpenPerson(it.name) }, onAddPerson = { addingPerson = true })
+                    } else if (group == Group.DOCUMENT) {
+                        // Searching: papers sorted by whose they are: "Papa", "Riya", "Honda City", then the rest.
                         shown.groupBy { it.item.location.trim().lowercase() }
                             .toSortedMap(compareBy<String> { it.isEmpty() }.thenBy { it })
                             .forEach { (key, hits) ->
@@ -155,6 +162,9 @@ fun ItemListScreen(onOpenItem: (Long) -> Unit, onAddItem: () -> Unit, onOpenNote
                 }
             }
         }
+    }
+    if (addingPerson) {
+        PersonNameDialog("Add person", confirm = "Open folder", onDone = { addingPerson = false; onOpenPerson(it) }, onDismiss = { addingPerson = false })
     }
 }
 
