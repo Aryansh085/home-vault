@@ -1,5 +1,7 @@
 package com.example.homevault.ui.items
 
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Button
 import androidx.compose.foundation.clickable
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.PaddingValues
@@ -122,14 +124,19 @@ fun ItemEditScreen(itemId: Long, onDone: (Long?) -> Unit) {
     val invoiceCamera = rememberCamera("invoice") { vm.scanInvoice(it, "image/jpeg") }
     val invoicePicker = rememberFilePicker { vm.scanInvoiceFrom(it) }
 
+    val save: () -> Unit = { scope.launch { vm.save()?.let(onDone) } }
+    val canSave = vm.loaded && vm.busy == null
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(if (itemId == 0L) "Add to ${f.category.label}" else "Edit") },
                 navigationIcon = { IconButton(onClick = { onDone(null) }) { Icon(Icons.Default.Close, "Cancel") } },
                 actions = {
-                    TextButton(onClick = { scope.launch { vm.save()?.let(onDone) } }, enabled = vm.loaded && vm.busy == null) {
-                        Text("Save")
+                    // A solid, labelled button: easy to spot. Repeated at the bottom of the form.
+                    Button(onClick = save, enabled = canSave, modifier = Modifier.padding(end = 8.dp)) {
+                        Icon(Icons.Default.Check, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp))
+                        Text("Save", style = MaterialTheme.typography.titleMedium)
                     }
                 },
             )
@@ -247,6 +254,10 @@ fun ItemEditScreen(itemId: Long, onDone: (Long?) -> Unit) {
                         IconButton(onClick = { vm.removePending(doc) }) { Icon(Icons.Default.Close, "Remove") }
                     }
                 }
+            }
+            Button(onClick = save, enabled = canSave, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(56.dp)) {
+                Icon(Icons.Default.Check, null); Spacer(Modifier.width(8.dp))
+                Text("Save", style = MaterialTheme.typography.titleMedium)
             }
             Spacer(Modifier.height(24.dp))
         }

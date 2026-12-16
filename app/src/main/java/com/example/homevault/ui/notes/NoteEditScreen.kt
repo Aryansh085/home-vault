@@ -1,5 +1,10 @@
 package com.example.homevault.ui.notes
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Button
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Column
@@ -149,7 +154,10 @@ fun NoteEditScreen(noteId: Long, onDone: () -> Unit) {
                         )
                     }
                     if (noteId != 0L) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, "Delete note") }
-                    TextButton(onClick = saveAndClose, enabled = vm.loaded) { Text("Save") }
+                    Button(onClick = saveAndClose, enabled = vm.loaded, modifier = Modifier.padding(end = 8.dp)) {
+                        Icon(Icons.Default.Check, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp))
+                        Text("Save", style = MaterialTheme.typography.titleMedium)
+                    }
                 },
             )
         },

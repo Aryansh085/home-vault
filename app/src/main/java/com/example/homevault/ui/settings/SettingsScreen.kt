@@ -1,5 +1,12 @@
 package com.example.homevault.ui.settings
 
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.PrivacyTip
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Palette
 import com.example.homevault.reminders.TaskAlarms
 import com.example.homevault.data.leadLabel
 import com.example.homevault.data.taskLeadOptions
@@ -127,15 +134,21 @@ fun SettingsScreen(onBack: () -> Unit) {
             Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (!allowed) NotificationsOffCard()
             AppearanceCard()
             AppLockCard()
             BackupCard()
 
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SettingsSection(
+                "Reminders",
+                if (on) "On · at ${formatTime(time.first, time.second)}" else "Off",
+                Icons.Default.NotificationsActive,
+                SectionColors.reminders,
+            ) {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Reminders", style = MaterialTheme.typography.titleMedium)
+                            Text("Send reminders", style = MaterialTheme.typography.bodyLarge)
                             Text(
                                 "Warranties, insurance renewals, document expiry, AMCs and services",
                                 style = MaterialTheme.typography.bodySmall,
@@ -182,30 +195,39 @@ fun SettingsScreen(onBack: () -> Unit) {
 
             PlannerCard()
 
-            if (!allowed) {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Notifications are off", style = MaterialTheme.typography.titleMedium)
-                        Text("Turn on notifications for HomeVault so reminders can reach you.", style = MaterialTheme.typography.bodyMedium)
-                        OutlinedButton(onClick = {
-                            (context.applicationContext as HomeVaultApp).lock.expectReturn()
-                            context.startActivity(
-                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
-                            )
-                        }) { Text("Open notification settings") }
-                    }
-                }
-            }
-
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Your data", style = MaterialTheme.typography.titleMedium)
+            SettingsSection("Your data", "Stays on this phone", Icons.Default.PrivacyTip, SectionColors.data) {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         "Everything is stored on this phone; HomeVault has no account or server. Labels and invoices are read on the device.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
+        }
+    }
+}
+
+/** Shown first when notifications are blocked: no reminder can arrive until they're allowed. */
+@Composable
+private fun NotificationsOffCard() {
+    val context = LocalContext.current
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Notifications are off", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+            Text(
+                "Turn on notifications for HomeVault so reminders can reach you.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            Button(onClick = {
+                (context.applicationContext as HomeVaultApp).lock.expectReturn()
+                context.startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+                )
+            }) { Text("Open notification settings") }
         }
     }
 }
@@ -220,9 +242,9 @@ private fun AppearanceCard() {
     val largeText by prefs.largeText.collectAsStateWithLifecycle()
     val dark = LocalDarkTheme.current
 
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Appearance", style = MaterialTheme.typography.titleMedium)
+    val look = listOfNotNull(mode.label, color.label, "Pure black".takeIf { pureBlack && dark }, "Larger text".takeIf { largeText })
+    SettingsSection("Appearance", look.joinToString(" · "), Icons.Default.Palette, SectionColors.appearance) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 ThemeMode.entries.forEachIndexed { i, m ->
@@ -310,9 +332,8 @@ private fun PlannerCard() {
         onPauseOrDispose {}
     }
     var open by remember { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Planner", style = MaterialTheme.typography.titleMedium)
+    SettingsSection("My tasks", "Remind ${leadLabel(lead).lowercase()}", Icons.Default.Checklist, SectionColors.planner) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Task reminder", style = MaterialTheme.typography.bodyLarge)
@@ -392,11 +413,16 @@ private fun AppLockCard() {
     val autoLock by lock.autoLockMs.collectAsStateWithLifecycle()
     var noScreenLock by remember { mutableStateOf(false) }
 
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val lockSummary = if (!enabled) "Off" else when (autoLock) {
+        0L -> "On · locks as soon as you leave"
+        60_000L -> "On · locks after 1 minute"
+        else -> "On · locks after 5 minutes"
+    }
+    SettingsSection("App lock", lockSummary, Icons.Default.Lock, SectionColors.lock) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("App lock", style = MaterialTheme.typography.titleMedium)
+                    Text("Use app lock", style = MaterialTheme.typography.bodyLarge)
                     Text(
                         "Ask for your phone's screen lock (PIN, pattern, password, fingerprint or face) when HomeVault opens",
                         style = MaterialTheme.typography.bodySmall,

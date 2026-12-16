@@ -1,5 +1,6 @@
 package com.example.homevault.ui.settings
 
+import androidx.compose.material.icons.filled.Backup
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -216,9 +217,14 @@ fun BackupCard() {
     val actions = rememberBackupActions()
     val status by AutoBackup.status.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { AutoBackup.refresh(context) }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Backup & restore", style = MaterialTheme.typography.titleMedium)
+    SettingsSection(
+        "Backup & restore",
+        status.lastBackup?.let { "Last backup: ${it.relativeTime()}" } ?: "No backup yet: tap to set one up",
+        Icons.Default.Backup,
+        SectionColors.backup,
+        summaryColor = if (status.lastBackup == null) StatusColors.warn else null,
+    ) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 "Saves everything (items, bills, photos, notes and settings) into one password-protected file, " +
                     "wherever you choose: phone storage, SD card or USB drive. HomeVault itself never uploads anything.",
