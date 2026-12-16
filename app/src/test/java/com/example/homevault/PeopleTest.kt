@@ -7,6 +7,7 @@ import com.example.homevault.data.ItemDocument
 import com.example.homevault.ui.people.displayNumber
 import com.example.homevault.ui.people.folderSummary
 import com.example.homevault.ui.people.peopleFrom
+import com.example.homevault.ui.people.renameHolder
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -51,5 +52,27 @@ class PeopleTest {
         // Anything else stays as typed.
         assertEquals("ABCDE1234F", displayNumber("ABCDE1234F"))
         assertEquals("12345", displayNumber("12345"))
+    }
+
+    @Test
+    fun personalInsuranceShowsInTheFolderOfEveryoneItCovers() {
+        val items = listOf(
+            paper(1, "Family floater", "Papa, Mummy & Riya", Category.HEALTH_INSURANCE),
+            paper(2, "Term plan", "Papa", Category.LIFE_INSURANCE),
+            paper(3, "Car insurance", "MH12 AB 1234", Category.VEHICLE_INSURANCE), // a thing's, not a person's
+            paper(4, "Travel cover", "", Category.TRAVEL_INSURANCE), // names nobody: My things only
+            paper(5, "PAN card", "Papa"),
+        )
+        val people = peopleFrom(items, emptyList()).associateBy { it.key }
+        assertEquals(setOf("papa", "mummy", "riya"), people.keys)
+        assertEquals(listOf("Family floater", "PAN card", "Term plan"), people.getValue("papa").papers.map { it.item.name })
+        assertEquals(listOf("Family floater"), people.getValue("riya").papers.map { it.item.name })
+    }
+
+    @Test
+    fun renamingSomeoneKeepsTheOthersAPolicyCovers() {
+        val floater = paper(1, "Family floater", "Papa, Mummy and Riya", Category.HEALTH_INSURANCE)
+        assertEquals("Dad, Mummy, Riya", renameHolder(floater, "papa", "Dad"))
+        assertEquals("Dad", renameHolder(paper(2, "PAN card", "Papa"), "papa", "Dad"))
     }
 }

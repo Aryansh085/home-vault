@@ -316,8 +316,8 @@ private fun CategoryPicker(onPick: (Category) -> Unit, onCancel: () -> Unit, onO
                         Icon(Icons.Default.FolderShared, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(28.dp))
                         Spacer(Modifier.width(16.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Aadhaar, PAN, passport, degree?", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                            Text("Keep them in Family documents, a folder for each person", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            Text("Aadhaar, PAN, passport, health cover?", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            Text("Keep them in Family documents, a folder for each person. Insurance added here also shows in the folders of the people it covers.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
                         }
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
                     }

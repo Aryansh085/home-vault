@@ -152,7 +152,7 @@ fun HomeScreen(
             )
             AddTile(
                 title = "Family documents",
-                subtitle = "Aadhaar, PAN, passport… for each person",
+                subtitle = "IDs, insurance, certificates… for each person",
                 count = when (s.peopleCount) { 0 -> null; 1 -> "1 person's folder"; else -> "${s.peopleCount} people's folders" },
                 icon = Icons.Default.FolderShared,
                 colors = PeopleGradient,

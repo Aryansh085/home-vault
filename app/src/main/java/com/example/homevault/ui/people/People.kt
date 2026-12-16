@@ -1,12 +1,14 @@
 package com.example.homevault.ui.people
 
+import com.example.homevault.data.Category
 import com.example.homevault.data.Group
 import com.example.homevault.data.Item
 import com.example.homevault.data.ItemDocument
 
 /**
- * A person's folder is not stored anywhere: it is every paper (an item in the Documents group)
- * whose "Belongs to" is that person, matched without caring about case or spaces.
+ * A person's folder is not stored anywhere: it is every paper (an item in the Documents group, or a
+ * health, life or travel policy) whose "Belongs to" / "Covers" names that person, matched without caring
+ * about case or spaces. A policy covering "Papa, Mummy" is in both their folders.
  */
 data class Paper(val item: Item, val files: List<ItemDocument>)
 
@@ -17,21 +19,50 @@ data class Person(val key: String, val name: String, val papers: List<Paper>) {
 /** The key that "Papa", "papa" and " Papa " share. Empty for papers nobody is assigned to. */
 fun personKey(name: String): String = name.trim().lowercase()
 
+/** Insurance that covers people rather than things: it also shows in their folders. */
+val Category.isPersonalInsurance: Boolean
+    get() = this == Category.HEALTH_INSURANCE || this == Category.LIFE_INSURANCE || this == Category.TRAVEL_INSURANCE
+
+/** Whether an item belongs in Family documents at all. */
+val Item.isFamilyPaper: Boolean get() = category.group == Group.DOCUMENT || category.isPersonalInsurance
+
+private val MEMBER_SEPARATORS = Regex("""\s*(?:,|&|/|\band\b)\s*""", RegexOption.IGNORE_CASE)
+
+/** Whose folders a paper goes in: one name for an ID, everyone a policy covers ("Papa, Mummy & Riya"). */
+fun holdersOf(item: Item): List<String> =
+    if (item.category.isPersonalInsurance) {
+        item.location.split(MEMBER_SEPARATORS).map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { personKey(it) }
+    } else {
+        listOf(item.location.trim())
+    }
+
+/** [location] with the person [oldKey] renamed to [newName]; the other people a policy covers stay. */
+fun renameHolder(item: Item, oldKey: String, newName: String): String =
+    if (item.category.isPersonalInsurance) {
+        holdersOf(item).map { if (personKey(it) == oldKey) newName.trim() else it }.distinctBy { personKey(it) }.joinToString(", ")
+    } else {
+        newName.trim()
+    }
+
 /**
  * Everyone with at least one paper, A to Z. Papers with no owner come last, as a person with an empty key.
  * A person's name is spelt the way most of their papers spell it.
  */
 fun peopleFrom(items: List<Item>, documents: List<ItemDocument>): List<Person> {
     val filesByItem = documents.groupBy { it.itemId }
+    // (person's name as written, paper) for each person a paper belongs to.
     return items.asSequence()
-        .filter { it.category.group == Group.DOCUMENT }
-        .groupBy { personKey(it.location) }
-        .map { (key, papers) ->
-            val name = papers.map { it.location.trim() }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key.orEmpty()
+        .filter { it.isFamilyPaper }
+        .flatMap { item -> holdersOf(item).map { it to item } }
+        // A policy that names nobody stays in My things only; an unassigned ID goes in "Not assigned".
+        .filter { (holder, item) -> holder.isNotEmpty() || !item.category.isPersonalInsurance }
+        .groupBy { (holder, _) -> personKey(holder) }
+        .map { (key, pairs) ->
+            val name = pairs.map { it.first }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key.orEmpty()
             Person(
                 key = key,
                 name = name,
-                papers = papers.sortedBy { it.name.lowercase() }
+                papers = pairs.map { it.second }.sortedBy { it.name.lowercase() }
                     .map { p -> Paper(p, filesByItem[p.id].orEmpty().sortedBy { it.addedAt }) },
             )
         }

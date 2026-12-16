@@ -1,5 +1,8 @@
 package com.example.homevault.ui.people
 
+import com.example.homevault.ui.DateField
+import androidx.compose.material.icons.filled.VolunteerActivism
+import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -43,6 +46,7 @@ import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Flight
 import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.HowToVote
@@ -122,22 +126,45 @@ private data class DocPreset(
     val numberLabel: String = "Document number",
     val detailsHint: String = "Anything worth noting",
     val numeric: Boolean = false,
+    /** Label for a validity / renewal date, for papers that expire; null hides the date. */
+    val expiryLabel: String? = null,
 )
 
 private val DocPresets = listOf(
     DocPreset("Aadhaar card", Category.ID_DOCUMENT, Icons.Default.Badge, listOf(Color(0xFFE65100), Color(0xFFF9A825)), numberLabel = "Aadhaar number", detailsHint = "Name on card, date of birth, enrolment ID", numeric = true),
     DocPreset("PAN card", Category.ID_DOCUMENT, Icons.Default.CreditCard, listOf(Color(0xFF1565C0), Color(0xFF00ACC1)), numberLabel = "PAN number", detailsHint = "Name and father's name as on the card"),
-    DocPreset("Passport", Category.ID_DOCUMENT, Icons.Default.FlightTakeoff, listOf(Color(0xFF283593), Color(0xFF7E57C2)), numberLabel = "Passport number", detailsHint = "Place of issue, file number, valid until"),
-    DocPreset("Driving licence", Category.ID_DOCUMENT, Icons.Default.DirectionsCar, listOf(Color(0xFF2E7D32), Color(0xFF00897B)), numberLabel = "Licence number", detailsHint = "Vehicle classes, issuing RTO, valid until"),
+    DocPreset("Passport", Category.ID_DOCUMENT, Icons.Default.FlightTakeoff, listOf(Color(0xFF283593), Color(0xFF7E57C2)), numberLabel = "Passport number", detailsHint = "Place of issue, file number", expiryLabel = "Valid until"),
+    DocPreset("Driving licence", Category.ID_DOCUMENT, Icons.Default.DirectionsCar, listOf(Color(0xFF2E7D32), Color(0xFF00897B)), numberLabel = "Licence number", detailsHint = "Vehicle classes, issuing RTO", expiryLabel = "Valid until"),
     DocPreset("Voter ID", Category.ID_DOCUMENT, Icons.Default.HowToVote, listOf(Color(0xFF6A1B9A), Color(0xFFD81B60)), numberLabel = "Voter ID (EPIC) number", detailsHint = "Constituency, part and serial number"),
+    DocPreset(
+        "Health insurance", Category.HEALTH_INSURANCE, Icons.Default.HealthAndSafety, listOf(Color(0xFF00897B), Color(0xFF43A047)),
+        numberLabel = "Policy number", detailsHint = "Insurer, sum insured, TPA / helpline", expiryLabel = "Renews on",
+    ),
+    DocPreset(
+        "Life insurance", Category.LIFE_INSURANCE, Icons.Default.VolunteerActivism, listOf(Color(0xFFAD1457), Color(0xFFEC407A)),
+        numberLabel = "Policy number", detailsHint = "Insurer, sum assured, nominee", expiryLabel = "Next premium due",
+    ),
     DocPreset("Degree / marksheet", Category.CERTIFICATE, Icons.Default.School, listOf(Color(0xFFC62828), Color(0xFFFF7043)), numberLabel = "Roll / registration number", detailsHint = "University or board, year, marks or grade"),
     DocPreset("Birth certificate", Category.CERTIFICATE, Icons.Default.ChildCare, listOf(Color(0xFF00838F), Color(0xFF26A69A)), numberLabel = "Registration number", detailsHint = "Date and place of birth, issued by"),
     DocPreset("Other", Category.ID_DOCUMENT, Icons.Default.Description, listOf(Color(0xFF455A64), Color(0xFF78909C))),
 )
 
+/** Labels for any policy added from My things, e.g. travel insurance or "Star Health family floater". */
+private val PolicyPreset = DocPreset(
+    "Insurance", Category.TRAVEL_INSURANCE, Icons.Default.Flight, listOf(Color(0xFF0277BD), Color(0xFF26C6DA)),
+    numberLabel = "Policy number", detailsHint = "Insurer, sum insured, members", expiryLabel = "Valid until",
+)
+
 /** The preset a paper was made from, matched by name; "Other" for anything else. */
 private fun presetFor(name: String): DocPreset =
     DocPresets.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) } ?: DocPresets.last()
+
+/** Labels for a saved paper: by its name, else (for a policy) by its kind of insurance. */
+private fun presetFor(item: Item): DocPreset {
+    val byName = presetFor(item.name)
+    if (byName.name != "Other" || !item.category.isPersonalInsurance) return byName
+    return DocPresets.firstOrNull { it.category == item.category } ?: PolicyPreset
+}
 
 /** The icon for a paper: its preset's if the name matches one, otherwise its category's. */
 private fun paperIcon(item: Item): ImageVector =
@@ -149,11 +176,14 @@ fun displayNumber(number: String): String {
     return if (digits.length == 12 && digits.all { it.isDigit() }) digits.chunked(4).joinToString(" ") else number
 }
 
+/** What's typed for a paper: its number, notes, and validity / renewal date if it has one. */
+data class PaperInput(val number: String = "", val notes: String = "", val expiry: Long? = null)
+
 data class SavedMessage(val itemId: Long, val paperName: String, val text: String, val action: String)
 
 /** What the camera or file picker is adding to. */
 sealed interface AddTarget {
-    data class NewPaper(val name: String, val category: Category, val number: String = "", val details: String = "") : AddTarget
+    data class NewPaper(val name: String, val category: Category, val input: PaperInput = PaperInput()) : AddTarget
     data class Pages(val itemId: Long, val name: String) : AddTarget
 }
 
@@ -207,13 +237,19 @@ class PersonViewModel(private val repo: Repository, startName: String) : ViewMod
      * filling in the number and details if new ones were typed.
      */
     private suspend fun paperFor(t: AddTarget.NewPaper): Long {
-        val number = t.number.trim()
-        val details = t.details.trim()
+        val number = t.input.number.trim()
+        val details = t.input.notes.trim()
         val same = person.value?.papers?.firstOrNull { it.item.name.equals(t.name, ignoreCase = true) }?.item
         if (same == null) {
-            return repo.items.insert(Item(name = t.name, category = t.category, location = name, serialNumber = number, notes = details))
+            return repo.items.insert(
+                Item(name = t.name, category = t.category, location = name, serialNumber = number, notes = details, warrantyUntil = t.input.expiry),
+            )
         }
-        val updated = same.copy(serialNumber = number.ifEmpty { same.serialNumber }, notes = details.ifEmpty { same.notes })
+        val updated = same.copy(
+            serialNumber = number.ifEmpty { same.serialNumber },
+            notes = details.ifEmpty { same.notes },
+            warrantyUntil = t.input.expiry ?: same.warrantyUntil,
+        )
         if (updated != same) repo.items.upsert(updated)
         return same.id
     }
@@ -224,15 +260,22 @@ class PersonViewModel(private val repo: Repository, startName: String) : ViewMod
         saved = SavedMessage(id, t.name, "Saved ${t.name}", "Add a photo")
     }
 
-    fun updateDetails(item: Item, number: String, details: String) = viewModelScope.launch {
-        repo.items.upsert(item.copy(serialNumber = number.trim(), notes = details.trim()))
+    fun updateDetails(item: Item, input: PaperInput, hasDate: Boolean) = viewModelScope.launch {
+        repo.items.upsert(
+            item.copy(
+                serialNumber = input.number.trim(),
+                notes = input.notes.trim(),
+                warrantyUntil = if (hasDate) input.expiry else item.warrantyUntil,
+            ),
+        )
     }
 
     /** Renames the person on every one of their papers. */
     fun rename(newName: String) = viewModelScope.launch {
         val trimmed = newName.trim()
         if (trimmed.isEmpty()) return@launch
-        person.value?.papers?.forEach { repo.items.upsert(it.item.copy(location = trimmed)) }
+        val oldKey = key.value
+        person.value?.papers?.forEach { repo.items.upsert(it.item.copy(location = renameHolder(it.item, oldKey, trimmed))) }
         name = trimmed
         key.value = personKey(trimmed)
     }
@@ -373,20 +416,19 @@ fun PersonScreen(startName: String, onBack: () -> Unit, onOpenItem: (Long) -> Un
             title = "Add ${target.name}",
             preset = presetFor(target.name),
             adding = true,
-            onCamera = { n, d -> vm.awaiting = target.copy(number = n, details = d); newPaper = null; camera() },
-            onFiles = { n, d -> vm.awaiting = target.copy(number = n, details = d); newPaper = null; picker(arrayOf("image/*", "application/pdf")) },
-            onSave = { n, d -> vm.saveWithoutPages(target.copy(number = n, details = d)); newPaper = null },
+            onCamera = { vm.awaiting = target.copy(input = it); newPaper = null; camera() },
+            onFiles = { vm.awaiting = target.copy(input = it); newPaper = null; picker(arrayOf("image/*", "application/pdf")) },
+            onSave = { vm.saveWithoutPages(target.copy(input = it)); newPaper = null },
             onDismiss = { newPaper = null },
         )
     }
     editing?.let { item ->
         PaperDetailsDialog(
             title = item.name,
-            preset = presetFor(item.name),
-            initialNumber = item.serialNumber,
-            initialDetails = item.notes,
+            preset = presetFor(item),
+            initial = PaperInput(item.serialNumber, item.notes, item.warrantyUntil),
             adding = false,
-            onSave = { n, d -> vm.updateDetails(item, n, d); editing = null },
+            onSave = { vm.updateDetails(item, it, hasDate = presetFor(item).expiryLabel != null); editing = null },
             onDismiss = { editing = null },
         )
     }
@@ -423,15 +465,16 @@ private fun PaperDetailsDialog(
     title: String,
     preset: DocPreset,
     adding: Boolean,
-    initialNumber: String = "",
-    initialDetails: String = "",
-    onCamera: (String, String) -> Unit = { _, _ -> },
-    onFiles: (String, String) -> Unit = { _, _ -> },
-    onSave: (String, String) -> Unit,
+    initial: PaperInput = PaperInput(),
+    onCamera: (PaperInput) -> Unit = {},
+    onFiles: (PaperInput) -> Unit = {},
+    onSave: (PaperInput) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var number by rememberSaveable { mutableStateOf(initialNumber) }
-    var details by rememberSaveable { mutableStateOf(initialDetails) }
+    var number by rememberSaveable { mutableStateOf(initial.number) }
+    var details by rememberSaveable { mutableStateOf(initial.notes) }
+    var expiry by rememberSaveable { mutableStateOf(initial.expiry) }
+    val input = PaperInput(number, details, expiry)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -457,12 +500,14 @@ private fun PaperDetailsDialog(
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                // Passport, licence, insurance: the date drives the renewal reminder.
+                preset.expiryLabel?.let { DateField(expiry, { expiry = it }, it, Modifier.fillMaxWidth()) }
                 if (adding) {
                     Text("Now add a photo of it", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
-                    Button(onClick = { onCamera(number, details) }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(16.dp)) {
+                    Button(onClick = { onCamera(input) }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(16.dp)) {
                         Icon(Icons.Default.CameraAlt, null); Spacer(Modifier.width(10.dp)); Text("Take a photo", style = MaterialTheme.typography.titleMedium)
                     }
-                    FilledTonalButton(onClick = { onFiles(number, details) }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(16.dp)) {
+                    FilledTonalButton(onClick = { onFiles(input) }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(16.dp)) {
                         Icon(Icons.Default.PhotoLibrary, null); Spacer(Modifier.width(10.dp)); Text("Choose photos or PDFs", style = MaterialTheme.typography.titleMedium)
                     }
                 }
@@ -471,8 +516,8 @@ private fun PaperDetailsDialog(
         confirmButton = {
             // Adding: saving without a photo only makes sense once something is typed.
             TextButton(
-                onClick = { onSave(number, details) },
-                enabled = !adding || number.isNotBlank() || details.isNotBlank(),
+                onClick = { onSave(input) },
+                enabled = !adding || number.isNotBlank() || details.isNotBlank() || expiry != null,
             ) { Text(if (adding) "Save without photo" else "Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
@@ -533,7 +578,7 @@ private fun PaperCard(paper: Paper, leadDays: Int, onOpen: () -> Unit, onView: (
                 Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                            Text(presetFor(item.name).numberLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(presetFor(item).numberLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(displayNumber(item.serialNumber), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                         }
                         IconButton(onClick = {
@@ -542,6 +587,13 @@ private fun PaperCard(paper: Paper, leadDays: Int, onOpen: () -> Unit, onView: (
                         }) { Icon(Icons.Default.ContentCopy, "Copy number") }
                     }
                 }
+            }
+            if (item.category.isPersonalInsurance && holdersOf(item).size > 1) {
+                Text(
+                    "Covers ${holdersOf(item).joinToString(", ")}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             if (item.notes.isNotBlank()) {
                 Text(item.notes, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
