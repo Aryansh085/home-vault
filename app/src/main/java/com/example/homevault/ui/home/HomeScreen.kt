@@ -18,6 +18,11 @@ import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.Add
 import com.example.homevault.data.Note
+import com.example.homevault.HomeVaultApp
+import com.example.homevault.backup.AutoBackup
+import com.example.homevault.ui.settings.rememberBackupActions
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
 import com.example.homevault.reminders.Reminders
 import androidx.compose.material.icons.filled.Lock
 import com.example.homevault.ui.notes.NoteTitle
@@ -126,6 +131,17 @@ fun HomeScreen(
     val vm = appViewModel { HomeViewModel(it.repository) }
     val s by vm.state.collectAsStateWithLifecycle()
 
+    val app = LocalContext.current.applicationContext as HomeVaultApp
+    val backup = rememberBackupActions()
+    val offerDismissed by app.prefs.restoreOfferDismissed.collectAsStateWithLifecycle()
+    val restoredAt by app.prefs.restoredAt.collectAsStateWithLifecycle()
+    val autoBackup by AutoBackup.status.collectAsStateWithLifecycle()
+    // Restored onto a phone that already backs up weekly: nothing to suggest.
+    LaunchedEffect(restoredAt, autoBackup.folder) { if (restoredAt != null && autoBackup.folder != null) app.prefs.clearRestored() }
+    val empty = s.loaded && s.itemCount == 0 && s.noteCount == 0
+    val offerRestore = empty && !offerDismissed && restoredAt == null
+    val nudgeWeekly = restoredAt != null && autoBackup.folder == null
+
     Scaffold(
         topBar = { TopAppBar(title = { Text("HomeVault") }) },
         floatingActionButton = {
@@ -141,19 +157,24 @@ fun HomeScreen(
             }
         },
     ) { padding ->
-        if (s.loaded && s.itemCount == 0 && s.noteCount == 0) {
-            EmptyState(
-                Icons.Default.HomeWork,
-                "Your home, on record",
-                "Add an appliance, your car, an insurance policy or a licence. Keep the papers in one place and get a reminder before anything runs out.",
-                Modifier.padding(padding),
-            )
+        if (empty) {
+            Column(Modifier.padding(padding)) {
+                if (offerRestore) RestoreOfferCard(backup.restore, app.prefs::dismissRestoreOffer, Modifier.padding(16.dp))
+                if (nudgeWeekly) WeeklyBackupNudgeCard(backup.turnOnWeekly, app.prefs::clearRestored, Modifier.padding(16.dp))
+                EmptyState(
+                    Icons.Default.HomeWork,
+                    "Your home, on record",
+                    "Add an appliance, your car, an insurance policy or a licence. Keep the papers in one place and get a reminder before anything runs out.",
+                    Modifier.weight(1f),
+                )
+            }
             return@Scaffold
         }
         LazyColumn(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (nudgeWeekly) item { WeeklyBackupNudgeCard(backup.turnOnWeekly, app.prefs::clearRestored) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     StatCard("Items", s.itemCount.toString(), Icons.Default.HomeWork, Modifier.weight(1f))

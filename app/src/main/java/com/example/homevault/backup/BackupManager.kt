@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import com.example.homevault.HomeVaultApp
+import com.example.homevault.data.PREF_RESTORED_AT
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -242,6 +243,7 @@ class BackupManager(private val app: HomeVaultApp) {
                 "ss" -> e.putStringSet(k, entry.getJSONArray("v").let { a -> (0 until a.length()).map(a::getString).toSet() })
             }
         }
+        e.putLong(PREF_RESTORED_AT, System.currentTimeMillis())
         e.commit()
     }
 

@@ -143,6 +143,7 @@ class BackupViewModel(private val app: HomeVaultApp) : ViewModel() {
             step = try {
                 AutoBackup.enable(app, folder, password)
                 AutoBackup.runNow(app)
+                app.prefs.clearRestored() // the after-restore reminder has done its job
                 BackupStep.Message("Automatic backup is on", "A backup was just saved. From now on one is made every week, keeping the newest ${AutoBackup.KEEP}.")
             } catch (t: Throwable) {
                 AutoBackup.disable(app)
@@ -168,14 +169,19 @@ private fun restartApp(activity: Activity) {
     Runtime.getRuntime().exit(0)
 }
 
+/** Starts the backup flows; their dialogs are drawn wherever [rememberBackupActions] is called. */
+class BackupActions(val backUpNow: () -> Unit, val restore: () -> Unit, val turnOnWeekly: () -> Unit)
+
+/**
+ * Everything needed to back up, restore and turn on weekly backups from any screen: the file
+ * pickers, the owner check, and the dialogs, which this composable draws.
+ */
 @Composable
-fun BackupCard() {
+fun rememberBackupActions(): BackupActions {
     val context = LocalContext.current
     val activity = context as FragmentActivity
     val app = context.applicationContext as HomeVaultApp
     val vm = appViewModel { BackupViewModel(it) }
-    val status by AutoBackup.status.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { AutoBackup.refresh(context) }
     LaunchedEffect(vm.restartNeeded) { if (vm.restartNeeded) { kotlinx.coroutines.delay(1200); restartApp(activity) } }
 
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -193,6 +199,23 @@ fun BackupCard() {
         if (screenLockAvailable(activity)) askScreenLock(activity, app.lock, title, "Confirm it's you", then) else then()
     }
 
+    BackupDialogs(vm)
+
+    return remember(vm) {
+        BackupActions(
+            backUpNow = { owner("Back up HomeVault") { app.lock.expectReturn(); create.launch(BackupManager.fileName()) } },
+            restore = { owner("Restore a backup") { app.lock.expectReturn(); open.launch(arrayOf("*/*")) } },
+            turnOnWeekly = { owner("Turn on automatic backup") { app.lock.expectReturn(); pickFolder.launch(null) } },
+        )
+    }
+}
+
+@Composable
+fun BackupCard() {
+    val context = LocalContext.current
+    val actions = rememberBackupActions()
+    val status by AutoBackup.status.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { AutoBackup.refresh(context) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Backup & restore", style = MaterialTheme.typography.titleMedium)
@@ -208,12 +231,8 @@ fun BackupCard() {
                 color = if (status.lastBackup == null) StatusColors.warn else MaterialTheme.colorScheme.onSurface,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = {
-                    owner("Back up HomeVault") { app.lock.expectReturn(); create.launch(BackupManager.fileName()) }
-                }) { Text("Back up now") }
-                OutlinedButton(onClick = {
-                    owner("Restore a backup") { app.lock.expectReturn(); open.launch(arrayOf("*/*")) }
-                }) { Text("Restore") }
+                Button(onClick = actions.backUpNow) { Text("Back up now") }
+                OutlinedButton(onClick = actions.restore) { Text("Restore") }
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -226,7 +245,7 @@ fun BackupCard() {
                     )
                 }
                 Switch(checked = status.folder != null, onCheckedChange = { on ->
-                    if (on) owner("Turn on automatic backup") { app.lock.expectReturn(); pickFolder.launch(null) }
+                    if (on) actions.turnOnWeekly()
                     else AutoBackup.disable(context)
                 })
             }
@@ -235,7 +254,11 @@ fun BackupCard() {
             }
         }
     }
+}
 
+@Composable
+private fun BackupDialogs(vm: BackupViewModel) {
+    val context = LocalContext.current
     when (val s = vm.step) {
         BackupStep.Idle -> {}
         is BackupStep.ExportPassword -> NewPasswordDialog(

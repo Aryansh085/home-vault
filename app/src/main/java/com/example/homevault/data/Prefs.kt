@@ -11,6 +11,12 @@ enum class ThemeColor(val label: String) {
     TEAL("Teal"), OCEAN("Ocean"), FOREST("Forest"), TERRACOTTA("Terracotta"), PLUM("Plum"), GRAPHITE("Graphite"), WALLPAPER("Wallpaper"),
 }
 
+/**
+ * Set by a restore (see BackupManager), so that after the restart the app can suggest turning on
+ * weekly backups: that setting lives in the old phone's keystore and doesn't travel in the backup.
+ */
+const val PREF_RESTORED_AT = "restored_at"
+
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("homevault", Context.MODE_PRIVATE)
 
@@ -125,6 +131,24 @@ class Prefs(context: Context) {
         get() = sp.getStringSet(KEY_NOTIFIED, emptySet())!!.toSet()
         set(value) = sp.edit().putStringSet(KEY_NOTIFIED, value).apply()
 
+    private val _restoreOfferDismissed = MutableStateFlow(sp.getBoolean(KEY_RESTORE_OFFER_DISMISSED, false))
+    /** The user said "Not now" to restoring a backup on a fresh install. */
+    val restoreOfferDismissed: StateFlow<Boolean> = _restoreOfferDismissed
+
+    fun dismissRestoreOffer() {
+        sp.edit().putBoolean(KEY_RESTORE_OFFER_DISMISSED, true).apply()
+        _restoreOfferDismissed.value = true
+    }
+
+    private val _restoredAt = MutableStateFlow(sp.getLong(PREF_RESTORED_AT, 0L).takeIf { it > 0 })
+    /** When this phone's data was restored from a backup, until the follow-up prompt is dealt with. */
+    val restoredAt: StateFlow<Long?> = _restoredAt
+
+    fun clearRestored() {
+        sp.edit().remove(PREF_RESTORED_AT).apply()
+        _restoredAt.value = null
+    }
+
     /** Odometer reading requests already sent, as "<item id>|<yyyy-MM>": at most one a month each. */
     var odometerAsked: Set<String>
         get() = sp.getStringSet(KEY_ODO_ASKED, emptySet())!!.toSet()
@@ -132,6 +156,7 @@ class Prefs(context: Context) {
 
     private companion object {
         const val KEY_ODO_ASKED = "odometer_asked"
+        const val KEY_RESTORE_OFFER_DISMISSED = "restore_offer_dismissed"
         const val KEY_LEAD = "lead_days"
         const val KEY_ON = "reminders_on"
         const val KEY_NOTIFIED = "notified"

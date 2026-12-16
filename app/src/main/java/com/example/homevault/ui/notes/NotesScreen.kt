@@ -165,15 +165,8 @@ private fun NoteRow(note: Note, onOpen: () -> Unit, onTogglePin: () -> Unit, onT
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                } else if (note.body.isNotBlank()) {
-                    Text(
-                        note.body,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
+                // The list shows titles only: a note's text appears once it's opened.
                 Text("Edited ${note.updatedAt.relativeTime()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Box {
