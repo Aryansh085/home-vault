@@ -2,7 +2,8 @@ package com.example.homevault.ui.items
 
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material.icons.filled.FolderShared
-import com.example.homevault.data.addItemCategories
+import com.example.homevault.data.addItemLabel
+import com.example.homevault.data.addItemSections
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
 import androidx.compose.foundation.clickable
@@ -323,10 +324,10 @@ private fun CategoryPicker(onPick: (Category) -> Unit, onCancel: () -> Unit, onO
                     }
                 }
             }
-            addItemCategories.groupBy { it.group }.forEach { (group, list) ->
-                item(key = "group-${group.name}") {
+            addItemSections.forEach { (section, list) ->
+                item(key = "group-$section") {
                     Text(
-                        group.label,
+                        section,
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
@@ -338,7 +339,7 @@ private fun CategoryPicker(onPick: (Category) -> Unit, onCancel: () -> Unit, onO
                             Icon(c.icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
                             Spacer(Modifier.width(16.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(c.label, style = MaterialTheme.typography.titleMedium)
+                                Text(c.addItemLabel, style = MaterialTheme.typography.titleMedium)
                                 Text(c.examples, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)

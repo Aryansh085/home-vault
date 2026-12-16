@@ -33,4 +33,22 @@ class CategoryMergeTest {
         // Papers about things stay.
         assertEquals(true, com.example.homevault.data.addItemCategories.contains(com.example.homevault.data.Category.VEHICLE_PAPERS))
     }
+
+    @Test
+    fun addItemHasThreeSectionsAndTenChoices() {
+        val sections = com.example.homevault.data.addItemSections
+        assertEquals(listOf("Home", "Vehicles", "Bills"), sections.map { it.first })
+        val all = com.example.homevault.data.addItemCategories
+        assertEquals(10, all.size)
+        // Personal cover is added from Family documents; nothing retired is offered.
+        listOf(Category.HEALTH_INSURANCE, Category.LIFE_INSURANCE, Category.TRAVEL_INSURANCE, Category.UTILITY)
+            .forEach { assertEquals("$it offered", false, it in all) }
+        assertEquals(true, all.all { it.mergedInto == null })
+    }
+
+    @Test
+    fun utilitiesMergeIntoBillsAndSubscriptions() {
+        assertEquals("SUBSCRIPTION", Category.UTILITY.mergedInto)
+        assertEquals("Bills & subscriptions", Category.SUBSCRIPTION.label)
+    }
 }

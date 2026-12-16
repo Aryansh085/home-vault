@@ -1,5 +1,9 @@
 package com.example.homevault.ui.people
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.horizontalScroll
 import com.example.homevault.ui.DateField
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.filled.HealthAndSafety
@@ -128,47 +132,69 @@ private data class DocPreset(
     val numeric: Boolean = false,
     /** Label for a validity / renewal date, for papers that expire; null hides the date. */
     val expiryLabel: String? = null,
+    /** A tile that first asks which kind it is (Insurance: health, life or travel). */
+    val kinds: List<DocPreset> = emptyList(),
+    /** A tile that asks for the paper's name, offering these as quick picks (Certificate, Other). */
+    val nameSuggestions: List<String>? = null,
+    /** Short name on a kind's chip. */
+    val chip: String = name,
 )
 
+private val HealthPolicy = DocPreset(
+    "Health insurance", Category.HEALTH_INSURANCE, Icons.Default.HealthAndSafety, listOf(Color(0xFF00897B), Color(0xFF43A047)),
+    numberLabel = "Policy number", detailsHint = "Insurer, sum insured, TPA / helpline", expiryLabel = "Renews on", chip = "Health",
+)
+private val LifePolicy = DocPreset(
+    "Life insurance", Category.LIFE_INSURANCE, Icons.Default.VolunteerActivism, listOf(Color(0xFFAD1457), Color(0xFFEC407A)),
+    numberLabel = "Policy number", detailsHint = "Insurer, sum assured, nominee", expiryLabel = "Next premium due", chip = "Life",
+)
+private val TravelPolicy = DocPreset(
+    "Travel insurance", Category.TRAVEL_INSURANCE, Icons.Default.Flight, listOf(Color(0xFF0277BD), Color(0xFF26C6DA)),
+    numberLabel = "Policy number", detailsHint = "Insurer, trip or annual cover", expiryLabel = "Valid until", chip = "Travel",
+)
+private val InsuranceTile = DocPreset(
+    "Insurance", Category.HEALTH_INSURANCE, Icons.Default.HealthAndSafety, listOf(Color(0xFF00897B), Color(0xFF43A047)),
+    kinds = listOf(HealthPolicy, LifePolicy, TravelPolicy),
+)
+private val CertificateTile = DocPreset(
+    "Certificate", Category.CERTIFICATE, Icons.Default.School, listOf(Color(0xFFC62828), Color(0xFFFF7043)),
+    numberLabel = "Certificate / roll number", detailsHint = "Issued by, year, marks or grade",
+    nameSuggestions = listOf("Degree", "Marksheet", "Birth certificate", "Marriage certificate"),
+)
+private val OtherTile = DocPreset(
+    "Other", Category.ID_DOCUMENT, Icons.Default.Description, listOf(Color(0xFF455A64), Color(0xFF78909C)),
+    nameSuggestions = listOf("Ration card", "Bank passbook", "Pension card"),
+)
+
+/** The tiles under "Add document". */
 private val DocPresets = listOf(
     DocPreset("Aadhaar card", Category.ID_DOCUMENT, Icons.Default.Badge, listOf(Color(0xFFE65100), Color(0xFFF9A825)), numberLabel = "Aadhaar number", detailsHint = "Name on card, date of birth, enrolment ID", numeric = true),
     DocPreset("PAN card", Category.ID_DOCUMENT, Icons.Default.CreditCard, listOf(Color(0xFF1565C0), Color(0xFF00ACC1)), numberLabel = "PAN number", detailsHint = "Name and father's name as on the card"),
     DocPreset("Passport", Category.ID_DOCUMENT, Icons.Default.FlightTakeoff, listOf(Color(0xFF283593), Color(0xFF7E57C2)), numberLabel = "Passport number", detailsHint = "Place of issue, file number", expiryLabel = "Valid until"),
     DocPreset("Driving licence", Category.ID_DOCUMENT, Icons.Default.DirectionsCar, listOf(Color(0xFF2E7D32), Color(0xFF00897B)), numberLabel = "Licence number", detailsHint = "Vehicle classes, issuing RTO", expiryLabel = "Valid until"),
     DocPreset("Voter ID", Category.ID_DOCUMENT, Icons.Default.HowToVote, listOf(Color(0xFF6A1B9A), Color(0xFFD81B60)), numberLabel = "Voter ID (EPIC) number", detailsHint = "Constituency, part and serial number"),
-    DocPreset(
-        "Health insurance", Category.HEALTH_INSURANCE, Icons.Default.HealthAndSafety, listOf(Color(0xFF00897B), Color(0xFF43A047)),
-        numberLabel = "Policy number", detailsHint = "Insurer, sum insured, TPA / helpline", expiryLabel = "Renews on",
-    ),
-    DocPreset(
-        "Life insurance", Category.LIFE_INSURANCE, Icons.Default.VolunteerActivism, listOf(Color(0xFFAD1457), Color(0xFFEC407A)),
-        numberLabel = "Policy number", detailsHint = "Insurer, sum assured, nominee", expiryLabel = "Next premium due",
-    ),
-    DocPreset("Degree / marksheet", Category.CERTIFICATE, Icons.Default.School, listOf(Color(0xFFC62828), Color(0xFFFF7043)), numberLabel = "Roll / registration number", detailsHint = "University or board, year, marks or grade"),
-    DocPreset("Birth certificate", Category.CERTIFICATE, Icons.Default.ChildCare, listOf(Color(0xFF00838F), Color(0xFF26A69A)), numberLabel = "Registration number", detailsHint = "Date and place of birth, issued by"),
-    DocPreset("Other", Category.ID_DOCUMENT, Icons.Default.Description, listOf(Color(0xFF455A64), Color(0xFF78909C))),
+    InsuranceTile,
+    CertificateTile,
+    OtherTile,
 )
 
-/** Labels for any policy added from My things, e.g. travel insurance or "Star Health family floater". */
-private val PolicyPreset = DocPreset(
-    "Insurance", Category.TRAVEL_INSURANCE, Icons.Default.Flight, listOf(Color(0xFF0277BD), Color(0xFF26C6DA)),
-    numberLabel = "Policy number", detailsHint = "Insurer, sum insured, members", expiryLabel = "Valid until",
-)
+/** Papers with a fixed name, for the labels and icon of saved ones; includes names earlier versions offered. */
+private val NamedPapers: List<DocPreset> = DocPresets.filter { it.kinds.isEmpty() && it.nameSuggestions == null } +
+    InsuranceTile.kinds +
+    listOf(
+        DocPreset("Degree / marksheet", Category.CERTIFICATE, Icons.Default.School, CertificateTile.colors, numberLabel = "Roll / registration number", detailsHint = "University or board, year, marks or grade"),
+        DocPreset("Birth certificate", Category.CERTIFICATE, Icons.Default.ChildCare, CertificateTile.colors, numberLabel = "Registration number", detailsHint = "Date and place of birth, issued by"),
+    )
 
-/** The preset a paper was made from, matched by name; "Other" for anything else. */
-private fun presetFor(name: String): DocPreset =
-    DocPresets.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) } ?: DocPresets.last()
+/** Labels for a saved paper: by its name, else by its kind of insurance or certificate, else plain. */
+private fun presetFor(item: Item): DocPreset =
+    NamedPapers.firstOrNull { it.name.equals(item.name.trim(), ignoreCase = true) }
+        ?: InsuranceTile.kinds.firstOrNull { it.category == item.category }
+        ?: CertificateTile.takeIf { item.category == Category.CERTIFICATE }
+        ?: OtherTile
 
-/** Labels for a saved paper: by its name, else (for a policy) by its kind of insurance. */
-private fun presetFor(item: Item): DocPreset {
-    val byName = presetFor(item.name)
-    if (byName.name != "Other" || !item.category.isPersonalInsurance) return byName
-    return DocPresets.firstOrNull { it.category == item.category } ?: PolicyPreset
-}
-
-/** The icon for a paper: its preset's if the name matches one, otherwise its category's. */
-private fun paperIcon(item: Item): ImageVector =
-    presetFor(item.name).takeIf { it.name != "Other" }?.icon ?: item.category.icon
+/** The icon for a paper: its preset's, or its category's for anything else. */
+private fun paperIcon(item: Item): ImageVector = presetFor(item).let { if (it === OtherTile) item.category.icon else it.icon }
 
 /** Easier to read out: "1234 5678 9012" for a 12-digit Aadhaar number, anything else as typed. */
 fun displayNumber(number: String): String {
@@ -176,8 +202,17 @@ fun displayNumber(number: String): String {
     return if (digits.length == 12 && digits.all { it.isDigit() }) digits.chunked(4).joinToString(" ") else number
 }
 
-/** What's typed for a paper: its number, notes, and validity / renewal date if it has one. */
-data class PaperInput(val number: String = "", val notes: String = "", val expiry: Long? = null)
+/**
+ * What's typed for a paper: its number, notes, and validity / renewal date if it has one.
+ * When adding, also its name and category (the kind of insurance, or a certificate's name).
+ */
+data class PaperInput(
+    val number: String = "",
+    val notes: String = "",
+    val expiry: Long? = null,
+    val name: String = "",
+    val category: Category? = null,
+)
 
 data class SavedMessage(val itemId: Long, val paperName: String, val text: String, val action: String)
 
@@ -293,9 +328,8 @@ fun PersonScreen(startName: String, onBack: () -> Unit, onOpenItem: (Long) -> Un
 
     // Adding: pick what it is, then camera or files.
     var choosingType by rememberSaveable { mutableStateOf(false) }
-    var namingOther by rememberSaveable { mutableStateOf(false) }
     var source by remember { mutableStateOf<AddTarget?>(null) }
-    var newPaper by remember { mutableStateOf<AddTarget.NewPaper?>(null) }
+    var newTile by remember { mutableStateOf<DocPreset?>(null) }
     var editing by remember { mutableStateOf<Item?>(null) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<ItemDocument?>(null) }
@@ -394,32 +428,27 @@ fun PersonScreen(startName: String, onBack: () -> Unit, onOpenItem: (Long) -> Un
             tileHeight = 104.dp,
             onPick = { i ->
                 choosingType = false
-                val d = DocPresets[i]
-                if (d.name == "Other") namingOther = true else newPaper = AddTarget.NewPaper(d.name, d.category)
+                newTile = DocPresets[i]
             },
             onDismiss = { choosingType = false },
         )
     }
-    if (namingOther) {
-        PersonNameDialog(
-            title = "Name of the document",
-            confirm = "Next",
-            label = "Document name",
-            placeholder = "e.g. Ration card, Marriage certificate",
-            onDone = { namingOther = false; newPaper = AddTarget.NewPaper(it, Category.ID_DOCUMENT) },
-            onDismiss = { namingOther = false },
-        )
-    }
-    // A new paper: its number and other details, then a photo or files (or no photo for now).
-    newPaper?.let { target ->
+    // A new paper: what it is, its number and notes, then a photo or files (or no photo for now).
+    newTile?.let { tile ->
+        fun target(input: PaperInput) = AddTarget.NewPaper(input.name, input.category ?: tile.category, input)
         PaperDetailsDialog(
-            title = "Add ${target.name}",
-            preset = presetFor(target.name),
+            title = when (tile) {
+                InsuranceTile -> "Add insurance"
+                CertificateTile -> "Add a certificate"
+                OtherTile -> "Add another document"
+                else -> "Add ${tile.name}"
+            },
+            preset = tile,
             adding = true,
-            onCamera = { vm.awaiting = target.copy(input = it); newPaper = null; camera() },
-            onFiles = { vm.awaiting = target.copy(input = it); newPaper = null; picker(arrayOf("image/*", "application/pdf")) },
-            onSave = { vm.saveWithoutPages(target.copy(input = it)); newPaper = null },
-            onDismiss = { newPaper = null },
+            onCamera = { vm.awaiting = target(it); newTile = null; camera() },
+            onFiles = { vm.awaiting = target(it); newTile = null; picker(arrayOf("image/*", "application/pdf")) },
+            onSave = { vm.saveWithoutPages(target(it)); newTile = null },
+            onDismiss = { newTile = null },
         )
     }
     editing?.let { item ->
@@ -474,19 +503,51 @@ private fun PaperDetailsDialog(
     var number by rememberSaveable { mutableStateOf(initial.number) }
     var details by rememberSaveable { mutableStateOf(initial.notes) }
     var expiry by rememberSaveable { mutableStateOf(initial.expiry) }
-    val input = PaperInput(number, details, expiry)
+    var kindIndex by rememberSaveable { mutableIntStateOf(0) }
+    var paperName by rememberSaveable { mutableStateOf("") }
+    // The Insurance tile's chosen kind supplies the labels; otherwise the preset itself.
+    val kind = preset.kinds.getOrNull(kindIndex) ?: preset
+    val asksName = adding && preset.nameSuggestions != null
+    val name = if (asksName) paperName.trim() else kind.name
+    val input = PaperInput(number, details, expiry, name, kind.category)
+    val ready = !asksName || name.isNotEmpty()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (adding && preset.kinds.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        preset.kinds.forEachIndexed { i, k ->
+                            FilterChip(
+                                selected = i == kindIndex,
+                                onClick = { kindIndex = i },
+                                label = { Text(k.chip) },
+                                leadingIcon = { Icon(k.icon, null, Modifier.size(18.dp)) },
+                            )
+                        }
+                    }
+                }
+                if (asksName) {
+                    OutlinedTextField(
+                        value = paperName,
+                        onValueChange = { paperName = it },
+                        label = { Text("Name of the document") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        preset.nameSuggestions!!.forEach { n -> SuggestionChip(onClick = { paperName = n }, label = { Text(n) }) }
+                    }
+                }
                 OutlinedTextField(
                     value = number,
                     onValueChange = { number = it },
-                    label = { Text(preset.numberLabel) },
+                    label = { Text(kind.numberLabel) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
-                        keyboardType = if (preset.numeric) KeyboardType.Number else KeyboardType.Ascii,
+                        keyboardType = if (kind.numeric) KeyboardType.Number else KeyboardType.Ascii,
                         capitalization = KeyboardCapitalization.Characters,
                     ),
                     modifier = Modifier.fillMaxWidth(),
@@ -495,19 +556,19 @@ private fun PaperDetailsDialog(
                     value = details,
                     onValueChange = { details = it },
                     label = { Text("Notes") },
-                    placeholder = { Text(preset.detailsHint) },
+                    placeholder = { Text(kind.detailsHint) },
                     minLines = 3,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 // Passport, licence, insurance: the date drives the renewal reminder.
-                preset.expiryLabel?.let { DateField(expiry, { expiry = it }, it, Modifier.fillMaxWidth()) }
+                kind.expiryLabel?.let { DateField(expiry, { expiry = it }, it, Modifier.fillMaxWidth()) }
                 if (adding) {
                     Text("Now add a photo of it", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
-                    Button(onClick = { onCamera(input) }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(16.dp)) {
+                    Button(onClick = { onCamera(input) }, enabled = ready, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(16.dp)) {
                         Icon(Icons.Default.CameraAlt, null); Spacer(Modifier.width(10.dp)); Text("Take a photo", style = MaterialTheme.typography.titleMedium)
                     }
-                    FilledTonalButton(onClick = { onFiles(input) }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(16.dp)) {
+                    FilledTonalButton(onClick = { onFiles(input) }, enabled = ready, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(16.dp)) {
                         Icon(Icons.Default.PhotoLibrary, null); Spacer(Modifier.width(10.dp)); Text("Choose photos or PDFs", style = MaterialTheme.typography.titleMedium)
                     }
                 }
@@ -517,7 +578,7 @@ private fun PaperDetailsDialog(
             // Adding: saving without a photo only makes sense once something is typed.
             TextButton(
                 onClick = { onSave(input) },
-                enabled = !adding || number.isNotBlank() || details.isNotBlank() || expiry != null,
+                enabled = !adding || (ready && (number.isNotBlank() || details.isNotBlank() || expiry != null)),
             ) { Text(if (adding) "Save without photo" else "Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },

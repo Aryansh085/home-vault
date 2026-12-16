@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [Item::class, ItemDocument::class, Amc::class, ServiceRecord::class, Note::class, Task::class],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -23,7 +23,7 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "homevault.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .build()
 
         /** v2: sum insured on items; odometer readings on service records. */
@@ -58,6 +58,11 @@ abstract class AppDatabase : RoomDatabase() {
                     c.mergedInto?.let { db.execSQL("UPDATE items SET category = ? WHERE category = ?", arrayOf(it, c.name)) }
                 }
             }
+        }
+
+        /** v8: Utilities & rent merged into Bills & subscriptions. Same rule as v7: every retired category moves. */
+        internal val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) = MIGRATION_6_7.migrate(db)
         }
 
         private val MIGRATION_5_6 = object : Migration(5, 6) {

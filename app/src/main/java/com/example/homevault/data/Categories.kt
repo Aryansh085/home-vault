@@ -41,8 +41,8 @@ enum class Category(val label: String, val group: Group, val examples: String, v
     CERTIFICATE("Certificates & permits", Group.DOCUMENT, "Fire NOC, lift licence, gas connection"),
 
     // Recurring
-    SUBSCRIPTION("Subscriptions", Group.SUBSCRIPTION, "Broadband, OTT, cloud storage"),
-    UTILITY("Utilities & rent", Group.SUBSCRIPTION, "Rent agreement, maintenance, gas"),
+    SUBSCRIPTION("Bills & subscriptions", Group.SUBSCRIPTION, "Broadband, OTT, rent, maintenance, gas, electricity"),
+    UTILITY("Bills & subscriptions", Group.SUBSCRIPTION, "", mergedInto = "SUBSCRIPTION"),
 }
 
 enum class Group(val label: String, val fields: Fields) {
@@ -131,7 +131,20 @@ val Category.fields: Fields get() = group.fields
 val pickableCategories: List<Category> = Category.entries.filter { it.mergedInto == null }
 
 /**
- * What "Add item" offers. A person's IDs (Aadhaar, PAN, passport, licence) are added from Family documents
- * instead, so IDs & licences is left out here; existing ones still open and edit as before.
+ * "Add item", grouped by what a thing is about rather than by kind of paper. A person's IDs and their
+ * health, life and travel cover are added from Family documents instead (they still show in My things).
  */
-val addItemCategories: List<Category> = pickableCategories - Category.ID_DOCUMENT
+val addItemSections: List<Pair<String, List<Category>>> = listOf(
+    "Home" to listOf(
+        Category.APPLIANCE, Category.FURNITURE, Category.HOME_INSURANCE,
+        Category.DEVICE_PROTECTION, Category.CERTIFICATE, Category.OTHER,
+    ),
+    "Vehicles" to listOf(Category.VEHICLE, Category.VEHICLE_PAPERS, Category.VEHICLE_INSURANCE),
+    "Bills" to listOf(Category.SUBSCRIPTION),
+)
+
+val addItemCategories: List<Category> = addItemSections.flatMap { it.second }
+
+/** In "Add item", certificates are the home's: fire NOC, lift licence, gas connection. */
+val Category.addItemLabel: String
+    get() = if (this == Category.CERTIFICATE) "Home papers & permits" else label
