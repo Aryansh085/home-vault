@@ -1,6 +1,20 @@
 package com.example.homevault.ui
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.material.icons.automirrored.outlined.StickyNote2
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import com.example.homevault.ui.theme.LocalDarkTheme
+import androidx.compose.ui.unit.dp
+import java.time.LocalDate
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.Home
@@ -44,12 +58,13 @@ import com.example.homevault.ui.items.ItemEditScreen
 import com.example.homevault.ui.items.ItemListScreen
 import com.example.homevault.ui.settings.SettingsScreen
 
-private enum class Tab(val route: String, val label: String, val icon: ImageVector) {
-    HOME("home", "Home", Icons.Default.Home),
-    ITEMS("items", "My things", Icons.Default.Inventory2),
-    NOTES("notes", "My notes", Icons.AutoMirrored.Filled.StickyNote2),
-    TASKS("tasks", "My tasks", Icons.Default.Checklist),
-    ALERTS("alerts", "Alerts", Icons.Default.Notifications),
+/** Bottom-bar tabs. Each has its own colour; the open tab shows a filled icon, the others an outline. */
+private enum class Tab(val route: String, val label: String, val icon: ImageVector, val outline: ImageVector, val color: Color) {
+    HOME("home", "Home", Icons.Filled.Home, Icons.Outlined.Home, Color(0xFF1E88E5)),
+    ITEMS("items", "My things", Icons.Filled.Inventory2, Icons.Outlined.Inventory2, Color(0xFF00897B)),
+    NOTES("notes", "My notes", Icons.AutoMirrored.Filled.StickyNote2, Icons.AutoMirrored.Outlined.StickyNote2, Color(0xFFEF6C00)),
+    TASKS("tasks", "My tasks", Icons.Filled.Checklist, Icons.Outlined.Checklist, Color(0xFF8E24AA)),
+    ALERTS("alerts", "Alerts", Icons.Filled.Notifications, Icons.Outlined.Notifications, Color(0xFFE53935)),
 }
 
 fun NavHostController.openItem(id: Long) = navigate("item/$id")
@@ -74,6 +89,10 @@ fun HomeVaultNav(openItemId: Long?, openAlerts: Boolean, openTaskDay: Long?, onO
     val app = LocalContext.current.applicationContext as HomeVaultApp
     val alerts by remember { app.repository.alerts(app.prefs) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val alertCount = alerts.count { it.snoozedUntil == null }
+    // Today's tasks not yet done, for the badge on My tasks.
+    val todayTasks by remember { app.repository.tasks.observeDay(LocalDate.now().toEpochDay()) }
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val tasksLeft = todayTasks.count { !it.done }
 
     // Opened from a notification: jump to the item, or to Alerts for the grouped summary.
     LaunchedEffect(openItemId, openAlerts, openTaskDay) {
@@ -86,27 +105,47 @@ fun HomeVaultNav(openItemId: Long?, openAlerts: Boolean, openTaskDay: Long?, onO
 
     Scaffold(
         bottomBar = {
-            if (onTab) NavigationBar {
+            val dark = LocalDarkTheme.current
+            if (onTab) NavigationBar(tonalElevation = 6.dp) {
                 Tab.entries.forEach { tab ->
                     val selected = route == tab.route
+                    // A little bounce when a tab is chosen.
+                    val scale by animateFloatAsState(
+                        if (selected) 1.12f else 1f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                        label = "tab-${tab.route}",
+                    )
+                    val count = when (tab) {
+                        Tab.ALERTS -> alertCount
+                        Tab.TASKS -> tasksLeft
+                        else -> 0
+                    }
                     NavigationBarItem(
                         selected = selected,
                         onClick = { nav.openTab(tab) },
                         icon = {
-                            if (tab == Tab.ALERTS && alertCount > 0) {
-                                BadgedBox(badge = { Badge { Text(if (alertCount > 99) "99+" else alertCount.toString()) } }) { Icon(tab.icon, null) }
+                            val icon = @Composable { Icon(if (selected) tab.icon else tab.outline, null, Modifier.scale(scale)) }
+                            if (count > 0) {
+                                BadgedBox(badge = {
+                                    // On the open tab's coloured pill the badge flips to white so it stays visible.
+                                    Badge(
+                                        containerColor = if (selected) Color.White else tab.color,
+                                        contentColor = if (selected) tab.color else Color.White,
+                                    ) { Text(if (count > 99) "99+" else count.toString()) }
+                                }) { icon() }
                             } else {
-                                Icon(tab.icon, null)
+                                icon()
                             }
                         },
                         label = { Text(tab.label, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1) },
-                        // Strong pill + bold label so the open tab is obvious in light, dark and pure black.
+                        // Each tab in its own colour: a solid pill and coloured label make the open tab obvious.
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.onPrimary,
-                            indicatorColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                            selectedIconColor = Color.White,
+                            indicatorColor = tab.color,
+                            // Lighter label on dark backgrounds so purple and red stay readable.
+                            selectedTextColor = if (dark) lerp(tab.color, Color.White, 0.4f) else tab.color,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         ),
                     )
                 }
