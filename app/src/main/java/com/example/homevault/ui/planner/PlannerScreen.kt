@@ -1,5 +1,6 @@
 package com.example.homevault.ui.planner
 
+import com.example.homevault.data.PAST_DATE_MESSAGE
 import com.example.homevault.util.AppConfig
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.LaunchedEffect
@@ -212,7 +213,21 @@ fun PlannerScreen(initialDay: Long?, onBack: (() -> Unit)?, startAdding: Boolean
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { adding = true }, icon = { Icon(Icons.Default.Add, null) }, text = { Text("Add task") })
+            ExtendedFloatingActionButton(
+                onClick = {
+                    if (day < today) {
+                        // The day has passed: say so, and offer a day that works.
+                        scope.launch {
+                            val r = snackbar.showSnackbar(PAST_DATE_MESSAGE, "Go to today", withDismissAction = true)
+                            if (r == SnackbarResult.ActionPerformed) vm.day.value = today
+                        }
+                    } else {
+                        adding = true
+                    }
+                },
+                icon = { Icon(Icons.Default.Add, null) },
+                text = { Text("Add task") },
+            )
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->

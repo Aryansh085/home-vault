@@ -81,6 +81,19 @@ fun Task.alarmAt(defaultLead: Int, now: Long, zone: ZoneId = ZoneId.systemDefaul
     return if (stillUseful) now else null
 }
 
+const val PAST_DATE_MESSAGE = "Can't add a task to a past date"
+
+/**
+ * Why [day] can't be saved, or null if it can. A new task can't go on a day that has passed, and an existing
+ * one can't be moved to one; a task already on a past day can still be edited where it is.
+ */
+fun pastDateProblem(day: Long, today: Long, originalDay: Long?): String? = when {
+    day >= today -> null
+    originalDay == null -> PAST_DATE_MESSAGE
+    day != originalDay -> "Can't move a task to a past date"
+    else -> null
+}
+
 private const val SNOOZE_GRACE_MS = 6 * 60 * 60_000L
 
 @Dao

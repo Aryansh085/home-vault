@@ -1,5 +1,6 @@
 package com.example.homevault.ui.planner
 
+import com.example.homevault.data.pastDateProblem
 import androidx.compose.runtime.mutableLongStateOf
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
@@ -67,6 +68,7 @@ fun TaskDialog(initial: Task, defaultLead: Int, onSave: (Task) -> Unit, onDelete
     var pickTime by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
+    val dateProblem = pastDateProblem(day, LocalDate.now().toEpochDay(), initial.day.takeIf { !isNew })
     // A ready-made task already has its name: no keyboard needed, go straight to the time.
     LaunchedEffect(Unit) { if (isNew && initial.title.isEmpty()) focus.requestFocus() }
 
@@ -90,6 +92,7 @@ fun TaskDialog(initial: Task, defaultLead: Int, onSave: (Task) -> Unit, onDelete
                     modifier = Modifier.focusRequester(focus),
                 )
                 DateField(LocalDate.ofEpochDay(day).toMillis(), { it?.let { m -> day = m.toLocalDate().toEpochDay() } }, "Day")
+                dateProblem?.let { Text(it, color = StatusColors.bad, style = MaterialTheme.typography.bodyMedium) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(onClick = { pickTime = true }) {
                         Icon(Icons.Default.Schedule, null)
@@ -126,7 +129,7 @@ fun TaskDialog(initial: Task, defaultLead: Int, onSave: (Task) -> Unit, onDelete
                 } else {
                     onSave(initial.copy(title = title, day = day, timeMinutes = time, remindMinutes = remind, notes = notes))
                 }
-            }) { Text("Save") }
+            }, enabled = dateProblem == null) { Text("Save") } // a past date is explained under the date
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
