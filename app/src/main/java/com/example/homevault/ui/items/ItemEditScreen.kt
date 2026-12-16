@@ -74,6 +74,7 @@ import com.example.homevault.data.Category
 import com.example.homevault.data.DueKind
 import com.example.homevault.data.Group
 import com.example.homevault.data.fields
+import com.example.homevault.data.pickableCategories
 import com.example.homevault.ui.DateField
 import com.example.homevault.ui.ReminderChoice
 import com.example.homevault.HomeVaultApp
@@ -290,7 +291,7 @@ private fun CategoryPicker(onPick: (Category) -> Unit, onCancel: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Category.entries.groupBy { it.group }.forEach { (group, list) ->
+            pickableCategories.groupBy { it.group }.forEach { (group, list) ->
                 item(key = "group-${group.name}") {
                     Text(
                         group.label,
@@ -405,7 +406,7 @@ private fun CategoryField(value: Category, onChange: (Category) -> Unit) {
             modifier = Modifier.menuAnchor().fillMaxWidth(),
         )
         ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            Category.entries.groupBy { it.group }.forEach { (group, list) ->
+            pickableCategories.groupBy { it.group }.forEach { (group, list) ->
                 Text(
                     group.label,
                     style = MaterialTheme.typography.labelLarge,

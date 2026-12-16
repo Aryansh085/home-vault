@@ -2,26 +2,30 @@ package com.example.homevault.data
 
 /**
  * What the record is. The group decides which fields, sections and wording apply.
- * Stored in the database by enum name: never rename an entry, only add new ones.
+ * Stored in the database by enum name: never rename or delete an entry. To merge one into
+ * another, give it [mergedInto]: it then disappears from every picker, and the database
+ * migration moves existing records over (see AppDatabase.MIGRATION_6_7).
  * Declaration order is display order.
  */
-enum class Category(val label: String, val group: Group, val examples: String) {
-    // Home & gadgets
-    APPLIANCE("Appliances", Group.HOME, "Washing machine, AC, fridge"),
-    KITCHEN("Kitchen", Group.HOME, "Microwave, chimney, mixer"),
-    ELECTRONICS("TV & electronics", Group.HOME, "TV, speakers, camera"),
-    MOBILE("Phones & computers", Group.HOME, "Phone, laptop, tablet"),
-    HOME_SYSTEMS("Power & water", Group.HOME, "Inverter, solar, RO purifier, geyser"),
-    SECURITY("Security & smart home", Group.HOME, "CCTV, smart lock, video doorbell"),
-    FURNITURE("Furniture", Group.HOME, "Sofa, bed, mattress"),
-    FITNESS("Fitness", Group.HOME, "Treadmill, cycle, gym equipment"),
-    TOOLS("Tools", Group.HOME, "Drill, ladder, pump"),
-    OTHER("Other", Group.HOME, "Anything else"),
+enum class Category(val label: String, val group: Group, val examples: String, val mergedInto: String? = null) {
+    // Home & gadgets: kept to three plain choices.
+    APPLIANCE("Electrical appliances", Group.HOME, "AC, fridge, TV, washing machine, phone, laptop, inverter, geyser"),
+    FURNITURE("Furniture", Group.HOME, "Sofa, bed, mattress, wardrobe"),
+    OTHER("Other", Group.HOME, "Bicycle, gym equipment, tools, anything else"),
 
-    // Vehicles
-    VEHICLE("Car", Group.VEHICLE, "Car, SUV"),
-    TWO_WHEELER("Two-wheeler", Group.VEHICLE, "Bike, scooter, EV scooter"),
-    BICYCLE("Bicycle", Group.VEHICLE, "Bicycle, e-cycle"),
+    // Vehicles: one choice; the fields are the same for a car, bike or scooter.
+    VEHICLE("Vehicle", Group.VEHICLE, "Car, bike, scooter"),
+
+    // Retired in v7: merged into the entries above.
+    KITCHEN("Electrical appliances", Group.HOME, "", mergedInto = "APPLIANCE"),
+    ELECTRONICS("Electrical appliances", Group.HOME, "", mergedInto = "APPLIANCE"),
+    MOBILE("Electrical appliances", Group.HOME, "", mergedInto = "APPLIANCE"),
+    HOME_SYSTEMS("Electrical appliances", Group.HOME, "", mergedInto = "APPLIANCE"),
+    SECURITY("Electrical appliances", Group.HOME, "", mergedInto = "APPLIANCE"),
+    FITNESS("Other", Group.HOME, "", mergedInto = "OTHER"),
+    TOOLS("Other", Group.HOME, "", mergedInto = "OTHER"),
+    TWO_WHEELER("Vehicle", Group.VEHICLE, "", mergedInto = "VEHICLE"),
+    BICYCLE("Other", Group.HOME, "", mergedInto = "OTHER"),
 
     // Insurance
     VEHICLE_INSURANCE("Vehicle insurance", Group.INSURANCE, "Car or bike insurance"),
@@ -122,3 +126,6 @@ data class Fields(
 )
 
 val Category.fields: Fields get() = group.fields
+
+/** The categories offered when adding or editing: retired ones are left out. */
+val pickableCategories: List<Category> = Category.entries.filter { it.mergedInto == null }

@@ -21,7 +21,7 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Kitchen
-import androidx.compose.material.icons.filled.LocalLaundryService
+import androidx.compose.material.icons.filled.ElectricalServices
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Autorenew
@@ -99,7 +99,7 @@ inline fun <reified VM : ViewModel> appViewModel(crossinline create: (HomeVaultA
 
 val Category.icon: ImageVector
     get() = when (this) {
-        Category.APPLIANCE -> Icons.Default.LocalLaundryService
+        Category.APPLIANCE -> Icons.Default.ElectricalServices
         Category.KITCHEN -> Icons.Default.Kitchen
         Category.ELECTRONICS -> Icons.Default.Tv
         Category.MOBILE -> Icons.Default.Smartphone
