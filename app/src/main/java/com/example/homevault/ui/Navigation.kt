@@ -20,6 +20,9 @@ import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -85,8 +88,9 @@ fun HomeVaultNav(openItemId: Long?, openAlerts: Boolean, openTaskDay: Long?, onO
         bottomBar = {
             if (onTab) NavigationBar {
                 Tab.entries.forEach { tab ->
+                    val selected = route == tab.route
                     NavigationBarItem(
-                        selected = route == tab.route,
+                        selected = selected,
                         onClick = { nav.openTab(tab) },
                         icon = {
                             if (tab == Tab.ALERTS && alertCount > 0) {
@@ -95,7 +99,15 @@ fun HomeVaultNav(openItemId: Long?, openAlerts: Boolean, openTaskDay: Long?, onO
                                 Icon(tab.icon, null)
                             }
                         },
-                        label = { Text(tab.label) },
+                        label = { Text(tab.label, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1) },
+                        // Strong pill + bold label so the open tab is obvious in light, dark and pure black.
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                            indicatorColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                        ),
                     )
                 }
             }
