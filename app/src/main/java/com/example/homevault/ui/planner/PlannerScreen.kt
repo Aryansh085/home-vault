@@ -161,6 +161,8 @@ fun PlannerScreen(initialDay: Long?, onBack: (() -> Unit)?, startAdding: Boolean
 
     var editing by remember { mutableStateOf<Task?>(null) }
     var adding by rememberSaveable { mutableStateOf(startAdding) }
+    /** The name chosen in the picker; null while the picker is showing. */
+    var addTitle by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -173,13 +175,17 @@ fun PlannerScreen(initialDay: Long?, onBack: (() -> Unit)?, startAdding: Boolean
         onPauseOrDispose {}
     }
 
-    if (adding) {
-        TaskDialog(
-            initial = Task(title = "", day = day),
+    // Adding is two steps: pick a ready-made task (or Other), then fill in the details.
+    if (adding && addTitle == null) {
+        TaskTypePicker(onPick = { addTitle = it }, onDismiss = { adding = false })
+    }
+    addTitle?.let { title ->
+        if (adding) TaskDialog(
+            initial = Task(title = title, day = day),
             defaultLead = defaultLead,
-            onSave = { vm.save(it); adding = false },
+            onSave = { vm.save(it); adding = false; addTitle = null },
             onDelete = null,
-            onDismiss = { adding = false },
+            onDismiss = { adding = false; addTitle = null },
         )
     }
     editing?.let { t ->

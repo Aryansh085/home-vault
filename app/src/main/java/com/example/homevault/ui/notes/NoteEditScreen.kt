@@ -1,6 +1,7 @@
 package com.example.homevault.ui.notes
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -71,6 +72,16 @@ class NoteEditViewModel(private val repo: Repository, noteId: Long) : ViewModel(
 
     val existing: Note? get() = original
 
+    /** The ready-made note this one started from, if any. */
+    private var template: NoteTemplate? = null
+
+    fun start(t: NoteTemplate) {
+        template = t
+        title = t.title
+        body = t.body
+        hidden = t.private
+    }
+
     /** Saves if anything changed. A brand-new note left completely empty is simply dropped. */
     suspend fun save() {
         val t = title.trim()
@@ -78,6 +89,8 @@ class NoteEditViewModel(private val repo: Repository, noteId: Long) : ViewModel(
         val o = original
         if (o == null) {
             if (t.isEmpty() && b.isBlank()) return
+            // Picked a ready-made note but wrote nothing in it: don't keep an empty template.
+            template?.let { if (t == it.title.trim() && b == it.body.trimEnd()) return }
             repo.notes.insert(Note(title = t, body = b, pinned = pinned, hidden = hidden))
         } else if (o.title != t || o.body != b || o.pinned != pinned) {
             repo.notes.upsert(o.copy(title = t, body = b, pinned = pinned, hidden = hidden, updatedAt = System.currentTimeMillis()))
@@ -103,6 +116,10 @@ fun NoteEditScreen(noteId: Long, onDone: () -> Unit) {
     // Going back saves, like most note apps.
     val saveAndClose: () -> Unit = { scope.launch { vm.save(); onDone() } }
     BackHandler(onBack = saveAndClose)
+
+    // A new note starts with "What kind of note?"; cancelling it closes the editor.
+    var choosing by rememberSaveable { mutableStateOf(noteId == 0L) }
+    if (choosing) NoteTypePicker(onPick = { vm.start(it); choosing = false }, onDismiss = onDone)
 
     Scaffold(
         topBar = {

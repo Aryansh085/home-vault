@@ -66,7 +66,8 @@ fun TaskDialog(initial: Task, defaultLead: Int, onSave: (Task) -> Unit, onDelete
     var pickTime by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (isNew) focus.requestFocus() }
+    // A ready-made task already has its name: no keyboard needed, go straight to the time.
+    LaunchedEffect(Unit) { if (isNew && initial.title.isEmpty()) focus.requestFocus() }
 
     if (pickTime) {
         // New times start at the next whole hour.
