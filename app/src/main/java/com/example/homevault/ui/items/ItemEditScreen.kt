@@ -291,7 +291,7 @@ private fun CategoryPicker(onPick: (Category) -> Unit, onCancel: () -> Unit) {
                 )
             }
             Category.entries.groupBy { it.group }.forEach { (group, list) ->
-                item(key = group.name) {
+                item(key = "group-${group.name}") {
                     Text(
                         group.label,
                         style = MaterialTheme.typography.titleMedium,
@@ -299,7 +299,7 @@ private fun CategoryPicker(onPick: (Category) -> Unit, onCancel: () -> Unit) {
                         modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
                     )
                 }
-                items(list, key = { it.name }) { c ->
+                items(list, key = { "cat-${it.name}" }) { c ->
                     Card(onClick = { onPick(c) }, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(c.icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
