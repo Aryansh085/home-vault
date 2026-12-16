@@ -20,6 +20,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.mutableStateOf
 import com.example.homevault.reminders.Reminders
+import com.example.homevault.reminders.TaskAlarms
 import com.example.homevault.ui.HomeVaultNav
 import com.example.homevault.ui.theme.HomeVaultTheme
 
@@ -28,6 +29,8 @@ class MainActivity : FragmentActivity() {
     /** Item to open, set when the app is launched from a reminder notification. */
     private val openItem = mutableStateOf<Long?>(null)
     private val openAlerts = mutableStateOf(false)
+    /** Planner day (epoch day) to open, from a task reminder. */
+    private val openTaskDay = mutableStateOf<Long?>(null)
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
@@ -65,7 +68,8 @@ class MainActivity : FragmentActivity() {
                     HomeVaultNav(
                         openItemId = openItem.value,
                         openAlerts = openAlerts.value,
-                        onOpened = { openItem.value = null; openAlerts.value = false },
+                        openTaskDay = openTaskDay.value,
+                        onOpened = { openItem.value = null; openAlerts.value = false; openTaskDay.value = null },
                     )
                     if (locked) LockScreen(lock)
                 }
@@ -93,5 +97,6 @@ class MainActivity : FragmentActivity() {
         val id = intent?.getLongExtra(Reminders.EXTRA_ITEM_ID, -1L) ?: -1L
         if (id > 0) openItem.value = id
         if (intent?.getBooleanExtra(Reminders.EXTRA_OPEN_ALERTS, false) == true) openAlerts.value = true
+        if (intent?.hasExtra(TaskAlarms.EXTRA_TASK_DAY) == true) openTaskDay.value = intent.getLongExtra(TaskAlarms.EXTRA_TASK_DAY, 0)
     }
 }

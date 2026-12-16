@@ -51,6 +51,15 @@ class Prefs(context: Context) {
         _reminderTime.value = hour to minute
     }
 
+    private val _taskLead = MutableStateFlow(sp.getInt(KEY_TASK_LEAD, 10))
+    /** Minutes before a planner task's start time to remind, unless the task sets its own. */
+    val taskLead: StateFlow<Int> = _taskLead
+
+    fun setTaskLead(minutes: Int) {
+        sp.edit().putInt(KEY_TASK_LEAD, minutes).apply()
+        _taskLead.value = minutes
+    }
+
     private val _done = MutableStateFlow(sp.getStringSet(KEY_DONE, emptySet())!!.toSet())
     /** Event keys the user marked as handled: no more alerts for that date. */
     val done: StateFlow<Set<String>> = _done
@@ -155,6 +164,7 @@ class Prefs(context: Context) {
         set(value) = sp.edit().putStringSet(KEY_ODO_ASKED, value).apply()
 
     private companion object {
+        const val KEY_TASK_LEAD = "task_lead_minutes"
         const val KEY_ODO_ASKED = "odometer_asked"
         const val KEY_RESTORE_OFFER_DISMISSED = "restore_offer_dismissed"
         const val KEY_LEAD = "lead_days"

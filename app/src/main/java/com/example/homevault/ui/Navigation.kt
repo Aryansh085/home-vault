@@ -14,6 +14,7 @@ import com.example.homevault.HomeVaultApp
 import com.example.homevault.ui.alerts.AlertsScreen
 import com.example.homevault.ui.notes.NoteEditScreen
 import com.example.homevault.ui.notes.NotesScreen
+import com.example.homevault.ui.planner.PlannerScreen
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -51,6 +52,8 @@ private enum class Tab(val route: String, val label: String, val icon: ImageVect
 fun NavHostController.openItem(id: Long) = navigate("item/$id")
 fun NavHostController.editItem(id: Long = 0) = navigate("edit/$id")
 fun NavHostController.openNote(id: Long = 0) = navigate("note/$id")
+/** [day] is an epoch day; null opens today. */
+fun NavHostController.openPlanner(day: Long? = null) = navigate("planner?day=${day ?: -1}")
 
 private fun NavHostController.openTab(tab: Tab) = navigate(tab.route) {
     popUpTo(graph.findStartDestination().id) { saveState = true }
@@ -59,7 +62,7 @@ private fun NavHostController.openTab(tab: Tab) = navigate(tab.route) {
 }
 
 @Composable
-fun HomeVaultNav(openItemId: Long?, openAlerts: Boolean, onOpened: () -> Unit) {
+fun HomeVaultNav(openItemId: Long?, openAlerts: Boolean, openTaskDay: Long?, onOpened: () -> Unit) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
@@ -70,9 +73,10 @@ fun HomeVaultNav(openItemId: Long?, openAlerts: Boolean, onOpened: () -> Unit) {
     val alertCount = alerts.count { it.snoozedUntil == null }
 
     // Opened from a notification: jump to the item, or to Alerts for the grouped summary.
-    LaunchedEffect(openItemId, openAlerts) {
+    LaunchedEffect(openItemId, openAlerts, openTaskDay) {
         when {
             openItemId != null -> { nav.openItem(openItemId); onOpened() }
+            openTaskDay != null -> { nav.openPlanner(openTaskDay); onOpened() }
             openAlerts -> { nav.openTab(Tab.ALERTS); onOpened() }
         }
     }
@@ -107,6 +111,7 @@ fun HomeVaultNav(openItemId: Long?, openAlerts: Boolean, onOpened: () -> Unit) {
                     onAddNote = { nav.openNote() },
                     onSeeAll = { nav.openTab(Tab.ITEMS) },
                     onSeeAlerts = { nav.openTab(Tab.ALERTS) },
+                    onOpenPlanner = { nav.openPlanner() },
                 )
             }
             composable(Tab.ITEMS.route) {
@@ -115,6 +120,10 @@ fun HomeVaultNav(openItemId: Long?, openAlerts: Boolean, onOpened: () -> Unit) {
             composable(Tab.NOTES.route) { NotesScreen(onOpenNote = nav::openNote, onAddNote = { nav.openNote() }) }
             composable(Tab.ALERTS.route) { AlertsScreen(onOpenItem = nav::openItem) }
             composable(Tab.SETTINGS.route) { SettingsScreen() }
+            composable("planner?day={day}", arguments = listOf(navArgument("day") { type = NavType.LongType; defaultValue = -1L })) {
+                val day = it.arguments!!.getLong("day").takeIf { d -> d >= 0 }
+                PlannerScreen(initialDay = day, onBack = nav::popBackStack)
+            }
             composable("note/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 NoteEditScreen(noteId = it.arguments!!.getLong("id"), onDone = { nav.popBackStack() })
             }

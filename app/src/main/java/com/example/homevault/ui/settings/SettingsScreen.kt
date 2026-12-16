@@ -1,5 +1,10 @@
 package com.example.homevault.ui.settings
 
+import com.example.homevault.reminders.TaskAlarms
+import com.example.homevault.data.leadLabel
+import com.example.homevault.data.taskLeadOptions
+import android.os.Build
+import android.net.Uri
 import android.content.Intent
 import android.provider.Settings
 import android.widget.Toast
@@ -164,6 +169,8 @@ fun SettingsScreen() {
                 }
             }
 
+            PlannerCard()
+
             if (!allowed) {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -264,6 +271,54 @@ private fun Swatch(color: ThemeColor, selected: Boolean, dark: Boolean, onClick:
             }
         }
         Text(color.label, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+/** Default reminder for planner tasks, and whether Android lets those reminders arrive on the minute. */
+@Composable
+private fun PlannerCard() {
+    val context = LocalContext.current
+    val app = context.applicationContext as HomeVaultApp
+    val lead by app.prefs.taskLead.collectAsStateWithLifecycle()
+    var exact by remember { mutableStateOf(TaskAlarms.canBeExact(context)) }
+    LifecycleResumeEffect(Unit) {
+        exact = TaskAlarms.canBeExact(context)
+        onPauseOrDispose {}
+    }
+    var open by remember { mutableStateOf(false) }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Planner", style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Task reminder", style = MaterialTheme.typography.bodyLarge)
+                    Text("For tasks with a time. Each task can change it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Box {
+                    TextButton(onClick = { open = true }) { Text(leadLabel(lead)) }
+                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                        taskLeadOptions.forEach { m ->
+                            DropdownMenuItem(text = { Text(leadLabel(m)) }, onClick = {
+                                open = false
+                                app.prefs.setTaskLead(m)
+                                TaskAlarms.rescheduleAllAsync(context)
+                            })
+                        }
+                    }
+                }
+            }
+            if (!exact && Build.VERSION.SDK_INT >= 31) {
+                Text(
+                    "Android may deliver task reminders a few minutes late. Allow alarms & reminders for HomeVault so they arrive on time.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(onClick = {
+                    app.lock.expectReturn()
+                    context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}")))
+                }) { Text("Allow on-time reminders") }
+            }
+        }
     }
 }
 

@@ -93,7 +93,7 @@ object Reminders {
 
     internal fun isDaily(params: WorkerParameters) = params.inputData.getBoolean(KEY_DAILY, false)
 
-    private fun canNotify(context: Context): Boolean =
+    internal fun canNotify(context: Context): Boolean =
         NotificationManagerCompat.from(context).areNotificationsEnabled() &&
             (Build.VERSION.SDK_INT < 33 ||
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
@@ -227,7 +227,7 @@ object Reminders {
     }
 
     /** With the app lock on, the phone's lock screen shows only "HomeVault reminder", not item names. */
-    private fun NotificationCompat.Builder.applyPrivacy(context: Context): NotificationCompat.Builder {
+    internal fun NotificationCompat.Builder.applyPrivacy(context: Context): NotificationCompat.Builder {
         if (!(context.applicationContext as HomeVaultApp).lock.enabled.value) return this
         val public = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)

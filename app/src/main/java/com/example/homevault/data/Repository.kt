@@ -18,6 +18,7 @@ class Repository(private val context: Context, db: AppDatabase) {
     val amcs = db.amcDao()
     val services = db.serviceDao()
     val notes = db.noteDao()
+    val tasks = db.taskDao()
 
     val dueEvents: Flow<List<DueEvent>> =
         combine(items.observeAll(), amcs.observeAll(), services.observeAll(), ::buildDueEvents)

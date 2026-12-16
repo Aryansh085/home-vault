@@ -6,6 +6,7 @@ import com.example.homevault.data.AppDatabase
 import com.example.homevault.data.Prefs
 import com.example.homevault.data.Repository
 import com.example.homevault.reminders.Reminders
+import com.example.homevault.reminders.TaskAlarms
 import com.example.homevault.security.AppLock
 import com.example.homevault.widget.WidgetUpdater
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +34,8 @@ class HomeVaultApp : Application() {
         lock = AppLock(this)
         Reminders.createChannel(this)
         Reminders.scheduleDaily(this)
+        TaskAlarms.createChannel(this)
+        TaskAlarms.rescheduleAllAsync(this)
         AutoBackup.ensureScheduled(this)
         keepWidgetCurrent()
     }

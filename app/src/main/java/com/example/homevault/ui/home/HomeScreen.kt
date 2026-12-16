@@ -18,6 +18,14 @@ import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.Add
 import com.example.homevault.data.Note
+import com.example.homevault.data.Task
+import com.example.homevault.reminders.TaskAlarms
+import com.example.homevault.ui.planner.TaskRow
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material3.IconButton
+import kotlinx.coroutines.launch
+import java.time.LocalDate
 import com.example.homevault.HomeVaultApp
 import com.example.homevault.backup.AutoBackup
 import com.example.homevault.ui.settings.rememberBackupActions
@@ -80,6 +88,9 @@ data class HomeState(
     val activeAmcs: Int = 0,
     val upcoming: List<DueEvent> = emptyList(),
     val noteCount: Int = 0,
+    val taskCount: Int = 0,
+    /** Today's planner tasks, in time order. */
+    val today: List<Task> = emptyList(),
     /** Newest items and notes together, newest first. */
     val recent: List<Recent> = emptyList(),
 )
@@ -97,11 +108,18 @@ sealed interface Recent {
     }
 }
 
-class HomeViewModel(repo: Repository) : ViewModel() {
+class HomeViewModel(private val app: HomeVaultApp) : ViewModel() {
+    private val repo: Repository = app.repository
+    private val tasksToday = combine(
+        repo.tasks.observeDay(LocalDate.now().toEpochDay()), repo.tasks.observeCount(),
+    ) { today, count -> today to count }
+
     val state: StateFlow<HomeState> = combine(
-        repo.items.observeAll(), repo.amcs.observeAll(), repo.dueEvents, repo.notes.observeAll(),
-    ) { items, amcs, events, notes ->
+        repo.items.observeAll(), repo.amcs.observeAll(), repo.dueEvents, repo.notes.observeAll(), tasksToday,
+    ) { items, amcs, events, notes, (today, taskCount) ->
         HomeState(
+            taskCount = taskCount,
+            today = today,
             loaded = true,
             itemCount = items.size,
             totalValue = items.sumOf { it.price ?: 0.0 },
@@ -115,6 +133,13 @@ class HomeViewModel(repo: Repository) : ViewModel() {
                 .take(5),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeState())
+
+    fun toggleDone(task: Task) = viewModelScope.launch {
+        val t = if (task.done) task.copy(done = false, doneAt = null)
+        else task.copy(done = true, doneAt = System.currentTimeMillis(), snoozeUntil = null)
+        repo.tasks.upsert(t)
+        if (t.done) TaskAlarms.cancel(app, t.id) else TaskAlarms.schedule(app, t)
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -126,9 +151,10 @@ fun HomeScreen(
     onAddNote: () -> Unit,
     onSeeAll: () -> Unit,
     onSeeAlerts: () -> Unit,
+    onOpenPlanner: () -> Unit,
 ) {
     val guard = rememberPrivateGuard()
-    val vm = appViewModel { HomeViewModel(it.repository) }
+    val vm = appViewModel { HomeViewModel(it) }
     val s by vm.state.collectAsStateWithLifecycle()
 
     val app = LocalContext.current.applicationContext as HomeVaultApp
@@ -138,12 +164,18 @@ fun HomeScreen(
     val autoBackup by AutoBackup.status.collectAsStateWithLifecycle()
     // Restored onto a phone that already backs up weekly: nothing to suggest.
     LaunchedEffect(restoredAt, autoBackup.folder) { if (restoredAt != null && autoBackup.folder != null) app.prefs.clearRestored() }
-    val empty = s.loaded && s.itemCount == 0 && s.noteCount == 0
+    val empty = s.loaded && s.itemCount == 0 && s.noteCount == 0 && s.taskCount == 0
+    val taskLead by app.prefs.taskLead.collectAsStateWithLifecycle()
     val offerRestore = empty && !offerDismissed && restoredAt == null
     val nudgeWeekly = restoredAt != null && autoBackup.folder == null
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("HomeVault") }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("HomeVault") },
+                actions = { IconButton(onClick = onOpenPlanner) { Icon(Icons.Default.CalendarMonth, "Planner") } },
+            )
+        },
         floatingActionButton = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 ExtendedFloatingActionButton(
@@ -188,6 +220,28 @@ fun HomeScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SectionTitle("Today", Modifier.weight(1f))
+                    TextButton(onClick = onOpenPlanner) { Text("Planner") }
+                }
+            }
+            if (s.today.isEmpty()) item {
+                Card(Modifier.fillMaxWidth().clickable(onClick = onOpenPlanner)) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Checklist, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(12.dp))
+                        Text("Nothing planned for today. Tap to plan your day.", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            items(s.today.take(TODAY_ROWS), key = { "t-${it.id}" }) { t ->
+                TaskRow(t, taskLead, showDay = false, onToggle = { vm.toggleDone(t) }, onClick = onOpenPlanner)
+            }
+            if (s.today.size > TODAY_ROWS) item {
+                TextButton(onClick = onOpenPlanner) { Text("${s.today.size - TODAY_ROWS} more today") }
             }
 
             item {
@@ -242,6 +296,8 @@ fun HomeScreen(
         }
     }
 }
+
+private const val TODAY_ROWS = 5
 
 @Composable
 private fun SectionTitle(text: String, modifier: Modifier = Modifier) {

@@ -8,8 +8,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [Item::class, ItemDocument::class, Amc::class, ServiceRecord::class, Note::class],
-    version = 5,
+    entities = [Item::class, ItemDocument::class, Amc::class, ServiceRecord::class, Note::class, Task::class],
+    version = 6,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -18,11 +18,12 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun amcDao(): AmcDao
     abstract fun serviceDao(): ServiceDao
     abstract fun noteDao(): NoteDao
+    abstract fun taskDao(): TaskDao
 
     companion object {
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "homevault.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
 
         /** v2: sum insured on items; odometer readings on service records. */
@@ -46,6 +47,18 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE items ADD COLUMN odometerKm INTEGER")
                 db.execSQL("ALTER TABLE items ADD COLUMN odometerAt INTEGER")
+            }
+        }
+
+        /** v6: planner tasks. */
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `tasks` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, " +
+                        "`notes` TEXT NOT NULL, `day` INTEGER NOT NULL, `timeMinutes` INTEGER, `remindMinutes` INTEGER, " +
+                        "`done` INTEGER NOT NULL, `doneAt` INTEGER, `snoozeUntil` INTEGER, `remindedFor` INTEGER, `createdAt` INTEGER NOT NULL)",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tasks_day` ON `tasks` (`day`)")
             }
         }
 
