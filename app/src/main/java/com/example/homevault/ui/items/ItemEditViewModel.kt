@@ -62,6 +62,9 @@ class ItemEditViewModel(
     var candidates by mutableStateOf<List<Candidate>?>(null)
     var knownLocations by mutableStateOf(listOf("Kitchen", "Living room", "Bedroom", "Bathroom", "Balcony"))
         private set
+    /** Whose papers are already stored: offered as one-tap choices for "Belongs to". */
+    var knownHolders by mutableStateOf(emptyList<String>())
+        private set
     val pending = mutableStateListOf<PendingDoc>()
 
     private var original: Item? = null
@@ -69,7 +72,11 @@ class ItemEditViewModel(
 
     init {
         viewModelScope.launch {
-            val used = repo.items.observeAll().first().map { it.location }.filter { it.isNotBlank() }
+            val all = repo.items.observeAll().first()
+            val used = all.filter { it.category.group == Group.HOME }.map { it.location }.filter { it.isNotBlank() }
+            // Most-used first.
+            knownHolders = all.filter { it.category.group == Group.DOCUMENT }.map { it.location.trim() }.filter { it.isNotBlank() }
+                .groupBy { it.lowercase() }.values.sortedByDescending { it.size }.map { it.first() }.take(8)
             knownLocations = (used + knownLocations).distinctBy { it.lowercase() }.take(8)
             if (itemId != 0L) {
                 repo.items.get(itemId)?.let { item ->

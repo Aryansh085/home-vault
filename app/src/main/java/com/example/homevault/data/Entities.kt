@@ -40,7 +40,7 @@ enum class DocType(val label: String) {
     WARRANTY("Warranty card"),
     AMC("AMC contract"),
     MANUAL("Manual"),
-    PHOTO("Photo"),
+    PHOTO("Photo / scan"),
     OTHER("Other"),
 }
 

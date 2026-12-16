@@ -71,11 +71,14 @@ enum class Group(val label: String, val fields: Fields) {
     ),
     DOCUMENT(
         "Documents",
+        // Just what identifies a paper: what it is, whose it is, its number. No purchase or warranty.
         Fields(
-            brand = "Issued by", model = null, serial = "Document number", location = "Holder / vehicle",
-            purchaseSection = "Issue", purchaseDate = "Issue date", price = "Fee paid", seller = null,
-            expirySection = "Validity", expiry = "Valid until", expiryNoun = "Validity",
+            brand = "Issued by", model = null, serial = "Document number", location = "Belongs to",
+            purchaseSection = null, purchaseDate = "Issue date", price = "Fee paid", seller = null,
+            expirySection = "Expiry", expiry = "Valid until (if it expires)", expiryNoun = "Document",
             expiryFrom = "from issue", dueKind = DueKind.EXPIRY,
+            name = "Document name", locationHint = "Person or thing, e.g. Papa, Riya, Honda City",
+            optionalExpiry = true,
         ),
     ),
     SUBSCRIPTION(
@@ -95,7 +98,8 @@ data class Fields(
     val model: String?,
     val serial: String,
     val location: String?,
-    val purchaseSection: String,
+    /** Null hides the whole purchase section (date, price, seller). */
+    val purchaseSection: String?,
     val purchaseDate: String,
     val price: String,
     val seller: String?,
@@ -110,6 +114,11 @@ data class Fields(
     val hasService: Boolean = false,
     val hasOdometer: Boolean = false,
     val coverAmount: String? = null,
+    /** Label for the item's name field. */
+    val name: String = "Name",
+    val locationHint: String? = null,
+    /** Many papers never expire (Aadhaar, PAN): no "No validity date" warning for them. */
+    val optionalExpiry: Boolean = false,
 )
 
 val Category.fields: Fields get() = group.fields

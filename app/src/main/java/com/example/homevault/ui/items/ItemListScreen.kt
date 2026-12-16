@@ -126,7 +126,26 @@ fun ItemListScreen(onOpenItem: (Long) -> Unit, onAddItem: () -> Unit, onOpenNote
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(shown, key = { it.item.id }) { hit -> ItemRow(hit.item, hit.where, warnDays(hit.item, lead)) { onOpenItem(hit.item.id) } }
+                    if (group == Group.DOCUMENT) {
+                        // Papers sorted by whose they are: "Papa", "Riya", "Honda City", then the rest.
+                        shown.groupBy { it.item.location.trim().lowercase() }
+                            .toSortedMap(compareBy<String> { it.isEmpty() }.thenBy { it })
+                            .forEach { (key, hits) ->
+                                item(key = "holder-$key") {
+                                    Text(
+                                        hits.first().item.location.trim().ifEmpty { "Not assigned" },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(top = 6.dp),
+                                    )
+                                }
+                                items(hits.sortedBy { it.item.name.lowercase() }, key = { it.item.id }) { hit ->
+                                    ItemRow(hit.item, hit.where, warnDays(hit.item, lead), underHolder = true) { onOpenItem(hit.item.id) }
+                                }
+                            }
+                    } else {
+                        items(shown, key = { it.item.id }) { hit -> ItemRow(hit.item, hit.where, warnDays(hit.item, lead)) { onOpenItem(hit.item.id) } }
+                    }
                     if (noteHits.isNotEmpty()) {
                         item(key = "notes-header") {
                             Text("In your notes", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
@@ -140,18 +159,24 @@ fun ItemListScreen(onOpenItem: (Long) -> Unit, onAddItem: () -> Unit, onOpenNote
 }
 
 @Composable
-private fun ItemRow(item: Item, where: String?, leadDays: Int, onClick: () -> Unit) {
+private fun ItemRow(item: Item, where: String?, leadDays: Int, underHolder: Boolean = false, onClick: () -> Unit) {
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             ItemThumb(item, Modifier.size(56.dp))
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(item.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val sub = listOf(listOf(item.brand, item.model).filter { it.isNotBlank() }.joinToString(" "), item.location)
-                    .filter { it.isNotBlank() }.joinToString(" · ")
+                val parts = when {
+                    // Already under a "Papa" heading: just the number.
+                    underHolder -> listOf(item.serialNumber)
+                    // Whose it is, then its number.
+                    item.category.group == Group.DOCUMENT -> listOf(item.location, item.serialNumber)
+                    else -> listOf(listOf(item.brand, item.model).filter { it.isNotBlank() }.joinToString(" "), item.location)
+                }
+                val sub = parts.filter { it.isNotBlank() }.joinToString(" · ")
                 if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (where != null) Text(where, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                StatusPill(expiryStatus(item.category, item.warrantyUntil, leadDays), Modifier.padding(top = 4.dp))
+                expiryStatus(item.category, item.warrantyUntil, leadDays)?.let { StatusPill(it, Modifier.padding(top = 4.dp)) }
             }
         }
     }

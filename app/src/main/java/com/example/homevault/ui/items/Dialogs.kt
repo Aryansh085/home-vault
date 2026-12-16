@@ -40,8 +40,8 @@ import com.example.homevault.util.todayMillis
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DocTypeDialog(onSave: (DocType, String) -> Unit, onDismiss: () -> Unit) {
-    var type by rememberSaveable { mutableStateOf(DocType.INVOICE) }
+fun DocTypeDialog(onSave: (DocType, String) -> Unit, onDismiss: () -> Unit, types: List<DocType> = DocType.entries) {
+    var type by rememberSaveable { mutableStateOf(types.first()) }
     var title by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -49,7 +49,7 @@ fun DocTypeDialog(onSave: (DocType, String) -> Unit, onDismiss: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DocType.entries.forEach { t ->
+                    types.forEach { t ->
                         FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t.label) })
                     }
                 }

@@ -133,8 +133,10 @@ fun ItemEditScreen(itemId: Long, onDone: (Long?) -> Unit) {
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ScanButton(scanLabelText(f.category.group), Icons.Default.QrCodeScanner, Modifier.weight(1f), labelCamera) { labelPicker(arrayOf("image/*")) }
-                ScanButton(if (f.category.group in setOf(Group.HOME, Group.VEHICLE)) "Scan invoice" else "Scan receipt", Icons.Default.DocumentScanner, Modifier.weight(1f), invoiceCamera) {
-                    invoicePicker(arrayOf("image/*", "application/pdf"))
+                if (labels.purchaseSection != null) {
+                    ScanButton(if (f.category.group in setOf(Group.HOME, Group.VEHICLE)) "Scan invoice" else "Scan receipt", Icons.Default.DocumentScanner, Modifier.weight(1f), invoiceCamera) {
+                        invoicePicker(arrayOf("image/*", "application/pdf"))
+                    }
                 }
             }
             vm.busy?.let { msg ->
@@ -147,11 +149,14 @@ fun ItemEditScreen(itemId: Long, onDone: (Long?) -> Unit) {
 
             SectionLabel("About it")
             CategoryField(f.category) { c -> vm.update { it.copy(category = c) } }
-            TextInput(f.name, { v -> vm.update { it.copy(name = v) } }, "Name *", supporting = "e.g. ${f.category.examples}")
+            TextInput(f.name, { v -> vm.update { it.copy(name = v) } }, "${labels.name} *", supporting = "e.g. ${f.category.examples}")
+            val isDoc = f.category.group == Group.DOCUMENT
+            // Papers are sorted by whose they are, so ask that straight after what it is.
+            if (isDoc) HolderField(f.location, vm.knownHolders, labels) { v -> vm.update { it.copy(location = v) } }
             TextInput(f.brand, { v -> vm.update { it.copy(brand = v) } }, labels.brand)
             labels.model?.let { TextInput(f.model, { v -> vm.update { it.copy(model = v) } }, it) }
             TextInput(f.serial, { v -> vm.update { it.copy(serial = v) } }, labels.serial)
-            labels.location?.let { TextInput(f.location, { v -> vm.update { it.copy(location = v) } }, it) }
+            if (!isDoc) labels.location?.let { TextInput(f.location, { v -> vm.update { it.copy(location = v) } }, it) }
             // Room suggestions only make sense for things kept around the house.
             if (f.category.group == Group.HOME) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -161,15 +166,17 @@ fun ItemEditScreen(itemId: Long, onDone: (Long?) -> Unit) {
                 }
             }
 
-            SectionLabel(labels.purchaseSection)
-            DateField(f.purchaseDate, { d -> vm.update { it.copy(purchaseDate = d) } }, labels.purchaseDate)
-            MoneyInput(f.price, { v -> vm.update { it.copy(price = v) } }, labels.price)
-            labels.coverAmount?.let { MoneyInput(f.coverAmount, { v -> vm.update { it.copy(coverAmount = v) } }, it) }
-            labels.seller?.let { TextInput(f.seller, { v -> vm.update { it.copy(seller = v) } }, it) }
+            labels.purchaseSection?.let { section ->
+                SectionLabel(section)
+                DateField(f.purchaseDate, { d -> vm.update { it.copy(purchaseDate = d) } }, labels.purchaseDate)
+                MoneyInput(f.price, { v -> vm.update { it.copy(price = v) } }, labels.price)
+                labels.coverAmount?.let { MoneyInput(f.coverAmount, { v -> vm.update { it.copy(coverAmount = v) } }, it) }
+                labels.seller?.let { TextInput(f.seller, { v -> vm.update { it.copy(seller = v) } }, it) }
+            }
 
             SectionLabel(labels.expirySection)
             DateField(f.warrantyUntil, { d -> vm.update { it.copy(warrantyUntil = d) } }, labels.expiry)
-            f.purchaseDate?.let { start ->
+            if (labels.purchaseSection != null) f.purchaseDate?.let { start ->
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(1, 2, 3, 5, 10).forEach { years ->
                         AssistChip(
@@ -225,6 +232,19 @@ fun ItemEditScreen(itemId: Long, onDone: (Long?) -> Unit) {
 }
 
 private const val DAY = 24 * 60 * 60 * 1000L
+
+/** "Belongs to", with the people and things already used on other papers one tap away. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HolderField(value: String, known: List<String>, labels: com.example.homevault.data.Fields, onChange: (String) -> Unit) {
+    TextInput(value, onChange, labels.location ?: "Belongs to", supporting = labels.locationHint)
+    val others = known.filter { !it.equals(value.trim(), true) }
+    if (others.isNotEmpty()) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            others.forEach { h -> AssistChip(onClick = { onChange(h) }, label = { Text(h) }) }
+        }
+    }
+}
 
 private fun scanLabelText(group: Group) = when (group) {
     Group.HOME -> "Scan label"

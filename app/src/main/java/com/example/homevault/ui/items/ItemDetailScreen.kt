@@ -85,6 +85,7 @@ import com.example.homevault.ui.appViewModel
 import com.example.homevault.ui.icon
 import com.example.homevault.ui.warnDays
 import com.example.homevault.ui.openFile
+import com.example.homevault.ui.PhotoViewer
 import com.example.homevault.ui.rememberCamera
 import com.example.homevault.ui.rememberFilePicker
 import com.example.homevault.ui.shareFile
@@ -174,7 +175,12 @@ fun ItemDetailScreen(itemId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
                     AddMenu(onCamera = camera, onFile = { picker(arrayOf("image/*", "application/pdf")) })
                 }
             }
-            if (s.documents.isEmpty()) item { Hint("Keep the bill, warranty card and manual here so they're on hand when you need them.") }
+            if (s.documents.isEmpty()) item {
+                Hint(
+                    if (item.category.group == Group.DOCUMENT) "Keep a scan or photo of it here (both sides), so it's on hand when you need it."
+                    else "Keep the bill, warranty card and manual here so they're on hand when you need them.",
+                )
+            }
             items(s.documents, key = { "doc-${it.id}" }) { doc -> DocumentRow(doc, onDelete = { vm.deleteDoc(doc) }) }
 
             if (item.category.fields.hasAmc || s.amcs.isNotEmpty()) item {
@@ -204,7 +210,11 @@ fun ItemDetailScreen(itemId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
         }
     }
 
-    newDoc?.let { DocTypeDialog(onSave = vm::saveNewDoc, onDismiss = vm::discardNewDoc) }
+    newDoc?.let {
+        // A paper's attachments are just its scans: no invoice, warranty card or AMC contract.
+        val types = if (item.category.group == Group.DOCUMENT) listOf(DocType.PHOTO, DocType.OTHER) else DocType.entries
+        DocTypeDialog(onSave = vm::saveNewDoc, onDismiss = vm::discardNewDoc, types = types)
+    }
     editingAmc?.let { amc ->
         AmcDialog(amc, defaultDays = lead.getValue(DueKind.AMC), onSave = { vm.saveAmc(it); editingAmc = null }, onDelete = { vm.deleteAmc(amc); editingAmc = null }, onDismiss = { editingAmc = null })
     }
@@ -240,11 +250,13 @@ fun ItemDetailScreen(itemId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
 
 @Composable
 private fun Header(item: Item, leadDays: Int) {
+    var viewing by remember { mutableStateOf(false) }
+    if (viewing && item.photoPath != null) PhotoViewer(File(item.photoPath), item.name) { viewing = false }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (item.photoPath != null) {
             AsyncImage(
-                File(item.photoPath), null, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(16.dp)),
+                File(item.photoPath), "Photo of ${item.name}. Tap to zoom", contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(16.dp)).clickable { viewing = true },
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -258,7 +270,7 @@ private fun Header(item: Item, leadDays: Int) {
                 if (item.location.isNotBlank() && item.category.group.showsLocationInHeader) Text(item.location, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        StatusPill(expiryStatus(item.category, item.warrantyUntil, leadDays))
+        expiryStatus(item.category, item.warrantyUntil, leadDays)?.let { StatusPill(it) }
     }
 }
 
@@ -340,7 +352,11 @@ private fun DocumentRow(doc: ItemDocument, onDelete: () -> Unit) {
     val file = File(doc.filePath)
     var menu by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth().clickable { openFile(context, file, doc.mimeType) }) {
+    var viewing by remember { mutableStateOf(false) }
+    val isImage = doc.mimeType.startsWith("image/")
+    if (viewing) PhotoViewer(file, doc.title) { viewing = false }
+    // Pictures open in the zoomable viewer; PDFs go to the phone's PDF app.
+    Card(Modifier.fillMaxWidth().clickable { if (isImage) viewing = true else openFile(context, file, doc.mimeType) }) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(48.dp)) {
                 if (doc.mimeType.startsWith("image/")) {

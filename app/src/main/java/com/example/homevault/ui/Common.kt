@@ -179,9 +179,9 @@ val Tone.color: Color
     }
 
 /** "Warranty ends in 5 days", "Policy expired 3 Mar 2025"… worded for the item's category. */
-fun expiryStatus(category: Category, until: Long?, leadDays: Int): Status {
+fun expiryStatus(category: Category, until: Long?, leadDays: Int): Status? {
     val noun = category.fields.expiryNoun
-    if (until == null) return Status("No ${noun.lowercase()} date", Tone.MUTED)
+    if (until == null) return if (category.fields.optionalExpiry) null else Status("No ${noun.lowercase()} date", Tone.MUTED)
     val d = until.daysFromToday()
     return when {
         d < 0 -> Status("$noun expired ${until.asDate()}", Tone.BAD)
