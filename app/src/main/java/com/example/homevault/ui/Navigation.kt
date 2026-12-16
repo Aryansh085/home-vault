@@ -117,12 +117,9 @@ fun HomeVaultNav(openItemId: Long?, openAlerts: Boolean, openTaskDay: Long?, onO
         NavHost(nav, startDestination = Tab.HOME.route, modifier = Modifier.padding(bottom = padding.calculateBottomPadding())) {
             composable(Tab.HOME.route) {
                 HomeScreen(
-                    onOpenItem = nav::openItem,
                     onAddItem = { nav.editItem() },
                     onAddNote = { nav.openNote() },
                     onAddTask = { nav.openPlanner(add = true) },
-                    onSeeAlerts = { nav.openTab(Tab.ALERTS) },
-                    onOpenTasks = { nav.openTab(Tab.TASKS) },
                     onOpenSettings = { nav.navigate("settings") },
                 )
             }

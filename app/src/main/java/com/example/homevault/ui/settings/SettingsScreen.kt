@@ -86,6 +86,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.homevault.HomeVaultApp
 import com.example.homevault.reminders.Reminders
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.IconButton
 
@@ -215,6 +217,7 @@ private fun AppearanceCard() {
     val mode by prefs.themeMode.collectAsStateWithLifecycle()
     val color by prefs.themeColor.collectAsStateWithLifecycle()
     val pureBlack by prefs.pureBlack.collectAsStateWithLifecycle()
+    val largeText by prefs.largeText.collectAsStateWithLifecycle()
     val dark = LocalDarkTheme.current
 
     Card(Modifier.fillMaxWidth()) {
@@ -239,7 +242,8 @@ private fun AppearanceCard() {
             }
 
             if (mode != ThemeMode.LIGHT) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // The whole row is the switch: a bigger, easier target.
+                Row(Modifier.toggleable(pureBlack, role = Role.Switch, onValueChange = prefs::setPureBlack), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Pure black", style = MaterialTheme.typography.bodyLarge)
                         Text(
@@ -248,8 +252,19 @@ private fun AppearanceCard() {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(checked = pureBlack, onCheckedChange = prefs::setPureBlack)
+                    Switch(checked = pureBlack, onCheckedChange = null)
                 }
+            }
+            Row(Modifier.toggleable(largeText, role = Role.Switch, onValueChange = prefs::setLargeText), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Larger text", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Makes all the writing in HomeVault bigger and easier to read.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = largeText, onCheckedChange = null)
             }
         }
     }

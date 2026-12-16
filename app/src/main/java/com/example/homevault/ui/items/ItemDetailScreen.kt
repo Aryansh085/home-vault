@@ -144,11 +144,18 @@ fun ItemDetailScreen(itemId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
                 title = { Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 actions = {
-                    IconButton(onClick = { claimDialog = true }) { Icon(Icons.Default.Share, "Share claim pack") }
-                    IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "Edit") }
+                    // Words, not bare icons: clearer for everyone.
+                    TextButton(onClick = onEdit) {
+                        Icon(Icons.Default.Edit, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Edit")
+                    }
                     Box {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More") }
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More options") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Share all details as PDF") },
+                                leadingIcon = { Icon(Icons.Default.Share, null) },
+                                onClick = { menu = false; claimDialog = true },
+                            )
                             DropdownMenuItem(
                                 text = { Text("Delete item") },
                                 leadingIcon = { Icon(Icons.Default.Delete, null) },

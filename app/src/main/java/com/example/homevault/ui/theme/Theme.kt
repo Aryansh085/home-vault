@@ -16,6 +16,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.font.FontWeight
 import com.example.homevault.data.ThemeColor
 import com.example.homevault.data.ThemeMode
@@ -121,11 +123,14 @@ fun ThemeColor.swatch(dark: Boolean): Color = seed().let { if (dark) it.dark els
 
 val dynamicColorAvailable: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
+private const val LARGE_TEXT_SCALE = 1.15f
+
 @Composable
 fun HomeVaultTheme(
     mode: ThemeMode = ThemeMode.SYSTEM,
     color: ThemeColor = ThemeColor.TEAL,
     pureBlack: Boolean = false,
+    largeText: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val dark = when (mode) {
@@ -147,7 +152,10 @@ fun HomeVaultTheme(
     }
 
     val base = Typography()
-    CompositionLocalProvider(LocalDarkTheme provides dark) {
+    val density = LocalDensity.current
+    // "Larger text" scales every font in the app, on top of the phone's own setting.
+    val textDensity = if (largeText) Density(density.density, density.fontScale * LARGE_TEXT_SCALE) else density
+    CompositionLocalProvider(LocalDarkTheme provides dark, LocalDensity provides textDensity) {
         MaterialTheme(
             colorScheme = scheme,
             typography = base.copy(

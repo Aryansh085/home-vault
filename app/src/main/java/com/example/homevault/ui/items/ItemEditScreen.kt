@@ -1,6 +1,15 @@
 package com.example.homevault.ui.items
 
 import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.Card
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -93,6 +102,18 @@ fun ItemEditScreen(itemId: Long, onDone: (Long?) -> Unit) {
         vm.message?.let { snackbar.showSnackbar(it); vm.message = null }
     }
 
+    // A new item starts with "What are you adding?", so the form only asks what fits.
+    var choosing by rememberSaveable { mutableStateOf(itemId == 0L) }
+    var more by rememberSaveable { mutableStateOf(false) }
+    // Something already filled in below the fold: keep it visible.
+    val extras = listOf(f.model, f.price, f.coverAmount, f.seller, f.notes).any { it.isNotBlank() } ||
+        (f.category.group != Group.DOCUMENT && (f.location.isNotBlank() || f.serial.isNotBlank()))
+    BackHandler(enabled = itemId == 0L && !choosing) { choosing = true }
+    if (choosing) {
+        CategoryPicker(onPick = { c -> vm.update { it.copy(category = c) }; choosing = false }, onCancel = { onDone(null) })
+        return
+    }
+
     val photoCamera = rememberCamera("photo") { vm.setPhoto(it.absolutePath) }
     val photoPicker = rememberFilePicker { vm.importPhoto(it) }
     val labelCamera = rememberCamera("label") { vm.scanLabel(it) }
@@ -103,7 +124,7 @@ fun ItemEditScreen(itemId: Long, onDone: (Long?) -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (itemId == 0L) "Add item" else "Edit item") },
+                title = { Text(if (itemId == 0L) "Add to ${f.category.label}" else "Edit") },
                 navigationIcon = { IconButton(onClick = { onDone(null) }) { Icon(Icons.Default.Close, "Cancel") } },
                 actions = {
                     TextButton(onClick = { scope.launch { vm.save()?.let(onDone) } }, enabled = vm.loaded && vm.busy == null) {
@@ -154,27 +175,14 @@ fun ItemEditScreen(itemId: Long, onDone: (Long?) -> Unit) {
             // Papers are sorted by whose they are, so ask that straight after what it is.
             if (isDoc) HolderField(f.location, vm.knownHolders, labels) { v -> vm.update { it.copy(location = v) } }
             TextInput(f.brand, { v -> vm.update { it.copy(brand = v) } }, labels.brand)
-            labels.model?.let { TextInput(f.model, { v -> vm.update { it.copy(model = v) } }, it) }
-            TextInput(f.serial, { v -> vm.update { it.copy(serial = v) } }, labels.serial)
-            if (!isDoc) labels.location?.let { TextInput(f.location, { v -> vm.update { it.copy(location = v) } }, it) }
-            // Room suggestions only make sense for things kept around the house.
-            if (f.category.group == Group.HOME) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    vm.knownLocations.filter { !it.equals(f.location, true) }.forEach { loc ->
-                        AssistChip(onClick = { vm.update { it.copy(location = loc) } }, label = { Text(loc) })
-                    }
-                }
-            }
-
-            labels.purchaseSection?.let { section ->
-                SectionLabel(section)
-                DateField(f.purchaseDate, { d -> vm.update { it.copy(purchaseDate = d) } }, labels.purchaseDate)
-                MoneyInput(f.price, { v -> vm.update { it.copy(price = v) } }, labels.price)
-                labels.coverAmount?.let { MoneyInput(f.coverAmount, { v -> vm.update { it.copy(coverAmount = v) } }, it) }
-                labels.seller?.let { TextInput(f.seller, { v -> vm.update { it.copy(seller = v) } }, it) }
-            }
+            // A paper's number is the thing you look it up for.
+            if (isDoc) TextInput(f.serial, { v -> vm.update { it.copy(serial = v) } }, labels.serial)
 
             SectionLabel(labels.expirySection)
+            // The start date sits here so "1 yr from purchase" can fill the end date in one tap.
+            if (labels.purchaseSection != null) {
+                DateField(f.purchaseDate, { d -> vm.update { it.copy(purchaseDate = d) } }, labels.purchaseDate)
+            }
             DateField(f.warrantyUntil, { d -> vm.update { it.copy(warrantyUntil = d) } }, labels.expiry)
             if (labels.purchaseSection != null) f.purchaseDate?.let { start ->
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -199,8 +207,34 @@ fun ItemEditScreen(itemId: Long, onDone: (Long?) -> Unit) {
                 )
             }
 
-            SectionLabel("Notes")
-            TextInput(f.notes, { v -> vm.update { it.copy(notes = v) } }, "Notes", singleLine = false)
+            // Only the essentials up front; everything else is one tap away.
+            if (!extras) {
+                OutlinedButton(onClick = { more = !more }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(if (more) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (more) "Fewer details" else "More details (optional)")
+                }
+            }
+            if (more || extras) {
+                SectionLabel("More details")
+                labels.model?.let { TextInput(f.model, { v -> vm.update { it.copy(model = v) } }, it) }
+                if (!isDoc) TextInput(f.serial, { v -> vm.update { it.copy(serial = v) } }, labels.serial)
+                if (!isDoc) labels.location?.let { TextInput(f.location, { v -> vm.update { it.copy(location = v) } }, it) }
+                // Room suggestions only make sense for things kept around the house.
+                if (f.category.group == Group.HOME) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        vm.knownLocations.filter { !it.equals(f.location, true) }.forEach { loc ->
+                            AssistChip(onClick = { vm.update { it.copy(location = loc) } }, label = { Text(loc) })
+                        }
+                    }
+                }
+                labels.purchaseSection?.let {
+                    MoneyInput(f.price, { v -> vm.update { it.copy(price = v) } }, labels.price)
+                    labels.coverAmount?.let { MoneyInput(f.coverAmount, { v -> vm.update { it.copy(coverAmount = v) } }, it) }
+                    labels.seller?.let { TextInput(f.seller, { v -> vm.update { it.copy(seller = v) } }, it) }
+                }
+                TextInput(f.notes, { v -> vm.update { it.copy(notes = v) } }, "Notes", singleLine = false)
+            }
 
             if (vm.pending.isNotEmpty()) {
                 SectionLabel("Will be attached")
@@ -232,6 +266,57 @@ fun ItemEditScreen(itemId: Long, onDone: (Long?) -> Unit) {
 }
 
 private const val DAY = 24 * 60 * 60 * 1000L
+
+/** Step one of adding: big, plainly worded choices instead of a dropdown. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CategoryPicker(onPick: (Category) -> Unit, onCancel: () -> Unit) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("What are you adding?") },
+                navigationIcon = { IconButton(onClick = onCancel) { Icon(Icons.Default.Close, "Cancel") } },
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item {
+                Text(
+                    "Pick the closest match. You can change it later.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Category.entries.groupBy { it.group }.forEach { (group, list) ->
+                item(key = group.name) {
+                    Text(
+                        group.label,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
+                    )
+                }
+                items(list, key = { it.name }) { c ->
+                    Card(onClick = { onPick(c) }, modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(c.icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                            Spacer(Modifier.width(16.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(c.label, style = MaterialTheme.typography.titleMedium)
+                                Text(c.examples, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 
 /** "Belongs to", with the people and things already used on other papers one tap away. */
 @OptIn(ExperimentalLayoutApi::class)

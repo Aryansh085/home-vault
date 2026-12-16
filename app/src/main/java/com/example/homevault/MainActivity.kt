@@ -45,6 +45,7 @@ class MainActivity : FragmentActivity() {
             val mode by prefs.themeMode.collectAsStateWithLifecycle()
             val color by prefs.themeColor.collectAsStateWithLifecycle()
             val pureBlack by prefs.pureBlack.collectAsStateWithLifecycle()
+            val largeText by prefs.largeText.collectAsStateWithLifecycle()
             val dark = when (mode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
                 ThemeMode.LIGHT -> false
@@ -61,7 +62,7 @@ class MainActivity : FragmentActivity() {
             val lockOn by lock.enabled.collectAsStateWithLifecycle()
             // Keep the app's contents out of the recent-apps preview while a lock is set (Android 13+).
             LaunchedEffect(lockOn) { if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!lockOn) }
-            HomeVaultTheme(mode = mode, color = color, pureBlack = pureBlack) {
+            HomeVaultTheme(mode = mode, color = color, pureBlack = pureBlack, largeText = largeText) {
                 // The lock is drawn over the app rather than replacing it, so in-progress work
                 // (e.g. a photo being taken) survives a lock/unlock.
                 Box {

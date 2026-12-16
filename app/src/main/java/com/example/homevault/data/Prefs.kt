@@ -125,6 +125,15 @@ class Prefs(context: Context) {
         _themeColor.value = color
     }
 
+    private val _largeText = MutableStateFlow(sp.getBoolean(KEY_LARGE_TEXT, false))
+    /** All text in the app 15% bigger, on top of the phone's own font size. */
+    val largeText: StateFlow<Boolean> = _largeText
+
+    fun setLargeText(on: Boolean) {
+        sp.edit().putBoolean(KEY_LARGE_TEXT, on).apply()
+        _largeText.value = on
+    }
+
     fun setPureBlack(on: Boolean) {
         sp.edit().putBoolean(KEY_BLACK, on).apply()
         _pureBlack.value = on
@@ -177,6 +186,7 @@ class Prefs(context: Context) {
         const val KEY_MODE = "theme_mode"
         const val KEY_COLOR = "theme_color"
         const val KEY_BLACK = "pure_black"
+        const val KEY_LARGE_TEXT = "large_text"
 
         inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =
             enumValues<E>().firstOrNull { it.name == name } ?: default
