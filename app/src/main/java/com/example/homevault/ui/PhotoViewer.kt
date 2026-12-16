@@ -1,5 +1,6 @@
 package com.example.homevault.ui
 
+import com.example.homevault.util.AppConfig
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -41,7 +42,6 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import java.io.File
 
-private const val MAX_ZOOM = 6f
 
 /**
  * Full-screen picture: pinch to zoom, drag to move around, double-tap to zoom in or back out.
@@ -72,7 +72,7 @@ fun PhotoViewer(file: File, title: String?, onDismiss: () -> Unit) {
                             scale = 1f; offset = Offset.Zero
                         } else {
                             // Zoom in on the spot that was tapped.
-                            val s = 2.5f
+                            val s = AppConfig.PHOTO_DOUBLE_TAP_ZOOM
                             val center = Offset(size.width / 2f, size.height / 2f)
                             scale = s; offset = clamp((center - tap) * (s - 1), s)
                         }
@@ -88,7 +88,7 @@ fun PhotoViewer(file: File, title: String?, onDismiss: () -> Unit) {
                             val pinching = event.changes.size > 1
                             // At normal size a one-finger drag is left alone (nothing to pan).
                             if (pinching || scale > 1f) {
-                                val s = (scale * zoom).coerceIn(1f, MAX_ZOOM)
+                                val s = (scale * zoom).coerceIn(1f, AppConfig.PHOTO_MAX_ZOOM)
                                 offset = clamp(offset + pan, s)
                                 scale = s
                                 event.changes.forEach { if (it.positionChanged()) it.consume() }

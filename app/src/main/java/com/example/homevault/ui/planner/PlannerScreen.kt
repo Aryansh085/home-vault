@@ -1,5 +1,11 @@
 package com.example.homevault.ui.planner
 
+import com.example.homevault.util.AppConfig
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyRow
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -24,8 +30,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AlarmOff
 import androidx.compose.material.icons.filled.NotificationsOff
@@ -81,12 +85,9 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
-import java.time.temporal.TemporalAdjusters
-import java.time.temporal.WeekFields
 import java.util.Locale
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -99,10 +100,9 @@ class PlannerViewModel(private val app: HomeVaultApp, initialDay: Long) : ViewMo
     val tasks: StateFlow<List<Task>?> = day.flatMapLatest { dao.observeDay(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** Unfinished tasks per day, for the dots on the week strip. */
-    val openPerDay: StateFlow<Map<Long, Int>> = day.flatMapLatest { d ->
-        val start = weekStart(d)
-        dao.observeBetween(start, start + 6).map { list -> list.filter { !it.done }.groupingBy { it.day }.eachCount() }
+    /** Unfinished tasks per day, for the dots on the day strip. */
+    val openPerDay: StateFlow<Map<Long, Int>> = day.map { stripRange(today, it) }.distinctUntilChanged().flatMapLatest { range ->
+        dao.observeBetween(range.first, range.last).map { list -> list.filter { !it.done }.groupingBy { it.day }.eachCount() }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     val earlier: StateFlow<List<Task>> = dao.observeUnfinishedBefore(today)
@@ -138,11 +138,11 @@ class PlannerViewModel(private val app: HomeVaultApp, initialDay: Long) : ViewMo
     }
 }
 
-/** First day of the week containing [day], following the phone's locale. */
-fun weekStart(day: Long): Long {
-    val first: DayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek
-    return LocalDate.ofEpochDay(day).with(TemporalAdjusters.previousOrSame(first)).toEpochDay()
-}
+/**
+ * The days on the strip: 30 days back to 30 days ahead, stretched to include [day] if a reminder opened
+ * one further out.
+ */
+fun stripRange(today: Long, day: Long): LongRange = minOf(today - AppConfig.TASK_STRIP_DAYS, day)..maxOf(today + AppConfig.TASK_STRIP_DAYS, day)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -220,7 +220,7 @@ fun PlannerScreen(initialDay: Long?, onBack: (() -> Unit)?, startAdding: Boolean
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item { WeekStrip(day, today, openPerDay) { vm.day.value = it } }
+            item { DayStrip(day, today, openPerDay) { vm.day.value = it } }
 
             if (!notificationsOn) item {
                 SetupCard(Icons.Default.NotificationsOff, "Notifications are off", "Task reminders can't reach you until notifications are allowed.", "Allow") {
@@ -276,47 +276,63 @@ private fun dayTitle(day: Long, today: Long): String {
     }
 }
 
+/** A swipeable row of days from a month ago to a month ahead; the month name follows the scroll. */
 @Composable
-private fun WeekStrip(day: Long, today: Long, openPerDay: Map<Long, Int>, onPick: (Long) -> Unit) {
-    val start = weekStart(day)
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { onPick(day - 7) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous week") }
-            Text(
-                LocalDate.ofEpochDay(start + 3).format(DateTimeFormatter.ofPattern("MMMM yyyy")),
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.weight(1f),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-            IconButton(onClick = { onPick(day + 7) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next week") }
+private fun DayStrip(day: Long, today: Long, openPerDay: Map<Long, Int>, onPick: (Long) -> Unit) {
+    val range = stripRange(today, day)
+    val days = remember(range) { range.toList() }
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = (days.indexOf(day) - 3).coerceAtLeast(0))
+    // Keep the chosen day in view, a little in from the left edge.
+    LaunchedEffect(day) {
+        val i = days.indexOf(day)
+        val visible = state.layoutInfo.visibleItemsInfo
+        val inView = visible.size > 2 && i in (visible.first().index + 1) until visible.last().index
+        if (i >= 0 && !inView) state.animateScrollToItem((i - 3).coerceAtLeast(0))
+    }
+    val shownMonth by remember(days) {
+        derivedStateOf { LocalDate.ofEpochDay(days[(state.firstVisibleItemIndex + 3).coerceAtMost(days.lastIndex)]) }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            shownMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy")),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(days, key = { it }) { d -> DayCell(d, selected = d == day, today = today, open = (openPerDay[d] ?: 0) > 0) { onPick(d) } }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            (0..6).forEach { i ->
-                val d = start + i
-                val date = LocalDate.ofEpochDay(d)
-                val selected = d == day
-                val colors = MaterialTheme.colorScheme
-                Surface(
-                    onClick = { onPick(d) },
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (selected) colors.primary else colors.surfaceContainer,
-                    contentColor = if (selected) colors.onPrimary else colors.onSurface,
-                    border = if (d == today && !selected) BorderStroke(1.dp, colors.primary) else null,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()), style = MaterialTheme.typography.labelSmall)
-                        Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = if (d == today) FontWeight.Bold else null)
-                        val dot = (openPerDay[d] ?: 0) > 0
-                        Box(
-                            Modifier.padding(top = 3.dp).size(5.dp).background(
-                                if (!dot) androidx.compose.ui.graphics.Color.Transparent else if (selected) colors.onPrimary else colors.primary,
-                                CircleShape,
-                            ),
-                        )
-                    }
-                }
-            }
+    }
+}
+
+@Composable
+private fun DayCell(d: Long, selected: Boolean, today: Long, open: Boolean, onClick: () -> Unit) {
+    val date = LocalDate.ofEpochDay(d)
+    val colors = MaterialTheme.colorScheme
+    val past = d < today && !selected
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) colors.primary else colors.surfaceContainer,
+        contentColor = when {
+            selected -> colors.onPrimary
+            past -> colors.onSurface.copy(alpha = 0.55f)
+            else -> colors.onSurface
+        },
+        border = if (d == today && !selected) BorderStroke(1.5.dp, colors.primary) else null,
+        modifier = Modifier.width(50.dp),
+    ) {
+        Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            // The 1st of a month shows the month instead of the weekday, so the change is easy to spot.
+            val top = if (date.dayOfMonth == 1) date.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+            else date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+            Text(top, style = MaterialTheme.typography.labelSmall, fontWeight = if (date.dayOfMonth == 1) FontWeight.Bold else null)
+            Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = if (d == today) FontWeight.Bold else null)
+            Box(
+                Modifier.padding(top = 3.dp).size(5.dp).background(
+                    if (!open) androidx.compose.ui.graphics.Color.Transparent else if (selected) colors.onPrimary else colors.primary,
+                    CircleShape,
+                ),
+            )
         }
     }
 }

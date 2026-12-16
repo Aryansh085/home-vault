@@ -1,5 +1,6 @@
 package com.example.homevault.data
 
+import com.example.homevault.util.AppConfig
 import android.content.Context
 import android.net.Uri
 import android.webkit.MimeTypeMap
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import com.example.homevault.util.daysFromToday
 import java.io.File
+import java.time.LocalDate
 
 class Repository(private val context: Context, db: AppDatabase) {
     val items = db.itemDao()
@@ -70,4 +72,13 @@ class Repository(private val context: Context, db: AppDatabase) {
     }
 
     suspend fun deleteFile(path: String) = withContext(Dispatchers.IO) { File(path).delete() }
+
+    /**
+     * Tasks are kept for a month, matching the day strip in My tasks: anything planned [AppConfig.TASK_KEEP_DAYS]
+     * or more days ago is deleted, done or not. Returns how many were deleted.
+     */
+    suspend fun deleteOldTasks(today: Long = LocalDate.now().toEpochDay()): Int = tasks.deleteUpTo(oldestTaskDayToDelete(today))
 }
+
+/** The latest day whose tasks are deleted (today - [AppConfig.TASK_KEEP_DAYS]). */
+fun oldestTaskDayToDelete(today: Long): Long = today - AppConfig.TASK_KEEP_DAYS

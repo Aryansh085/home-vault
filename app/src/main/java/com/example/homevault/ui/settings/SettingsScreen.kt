@@ -1,5 +1,6 @@
 package com.example.homevault.ui.settings
 
+import com.example.homevault.util.AppConfig
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material.icons.filled.PrivacyTip
@@ -408,8 +409,7 @@ private fun AppLockCard() {
 
     val lockSummary = if (!enabled) "Off" else when (autoLock) {
         0L -> "On · locks as soon as you leave"
-        60_000L -> "On · locks after 1 minute"
-        else -> "On · locks after 5 minutes"
+        else -> "On · locks after " + (AppConfig.AUTO_LOCK_CHOICES.firstOrNull { it.first == autoLock }?.second ?: "${autoLock / 60_000} min")
     }
     SettingsSection("App lock", lockSummary, Icons.Default.Lock, SectionColors.lock) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -434,7 +434,7 @@ private fun AppLockCard() {
             if (enabled) {
                 Text("Lock again after leaving the app", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(0L to "Immediately", 60_000L to "1 minute", 300_000L to "5 minutes").forEach { (ms, label) ->
+                    AppConfig.AUTO_LOCK_CHOICES.forEach { (ms, label) ->
                         FilterChip(selected = autoLock == ms, onClick = { lock.setAutoLock(ms) }, label = { Text(label) })
                     }
                 }

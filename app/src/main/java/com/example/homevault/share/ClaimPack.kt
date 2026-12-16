@@ -1,5 +1,6 @@
 package com.example.homevault.share
 
+import com.example.homevault.util.AppConfig
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -35,7 +36,6 @@ import java.io.File
  */
 object ClaimPack {
     /** Pages taken from any one PDF document, so a long manual can't swamp the pack. */
-    private const val MAX_PAGES_PER_PDF = 20
 
     suspend fun build(
         context: Context,
@@ -137,7 +137,7 @@ object ClaimPack {
             return
         }
         renderer.use { r ->
-            val count = minOf(r.pageCount, MAX_PAGES_PER_PDF)
+            val count = minOf(r.pageCount, AppConfig.SHARE_PDF_MAX_PAGES)
             for (i in 0 until count) {
                 r.openPage(i).use { page ->
                     // About 150 dpi across an A4 width: sharp enough to read, small enough to send.

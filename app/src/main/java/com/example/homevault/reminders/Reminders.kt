@@ -280,6 +280,8 @@ class ReminderWorker(context: Context, private val params: WorkerParameters) : C
         val app = applicationContext as HomeVaultApp
         val prefs = app.prefs
         try {
+            // Old tasks go even when item reminders are switched off.
+            app.repository.deleteOldTasks()
             if (!prefs.remindersOn.value) return Result.success()
 
             val events = app.repository.dueEventsNow()

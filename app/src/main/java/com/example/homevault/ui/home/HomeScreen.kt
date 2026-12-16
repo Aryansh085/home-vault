@@ -1,5 +1,6 @@
 package com.example.homevault.ui.home
 
+import com.example.homevault.util.AppConfig
 import androidx.compose.material.icons.filled.FolderShared
 import com.example.homevault.ui.people.peopleFrom
 import androidx.compose.foundation.background
@@ -162,7 +163,7 @@ fun HomeScreen(
     }
 }
 
-private val TILE_HEIGHT = 84.dp
+private val TILE_HEIGHT = AppConfig.HOME_TILE_HEIGHT_DP.dp
 
 private fun countText(n: Int, noun: String) = when (n) {
     0 -> null

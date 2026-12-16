@@ -1,5 +1,6 @@
 package com.example.homevault.ui.settings
 
+import com.example.homevault.util.AppConfig
 import androidx.compose.material.icons.filled.Backup
 import android.app.Activity
 import android.content.Intent
@@ -143,7 +144,7 @@ class BackupViewModel(private val app: HomeVaultApp) : ViewModel() {
                 AutoBackup.enable(app, folder, password)
                 AutoBackup.runNow(app)
                 app.prefs.clearRestored() // the after-restore reminder has done its job
-                BackupStep.Message("Automatic backup is on", "A backup was just saved. From now on one is made every week, keeping the newest ${AutoBackup.KEEP}.")
+                BackupStep.Message("Automatic backup is on", "A backup was just saved. From now on one is made ${AppConfig.autoBackupInterval}, keeping the newest ${AutoBackup.KEEP}.")
             } catch (t: Throwable) {
                 AutoBackup.disable(app)
                 BackupStep.Message("Couldn't turn on automatic backup", t.message ?: "Something went wrong.", isError = true)
@@ -241,7 +242,7 @@ fun BackupCard() {
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Back up every week", style = MaterialTheme.typography.bodyLarge)
+                    Text("Back up ${AppConfig.autoBackupInterval}", style = MaterialTheme.typography.bodyLarge)
                     Text(
                         status.folder?.let { "Into ${folderName(it)} · keeps the newest ${AutoBackup.KEEP}" } ?: "Into a folder you choose",
                         style = MaterialTheme.typography.bodySmall,

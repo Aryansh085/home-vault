@@ -1,5 +1,6 @@
 package com.example.homevault.data
 
+import com.example.homevault.util.AppConfig
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,7 +43,7 @@ class Prefs(context: Context) {
         _leadDays.value = _leadDays.value + (kind to days)
     }
 
-    private val _reminderTime = MutableStateFlow(sp.getInt(KEY_HOUR, 9) to sp.getInt(KEY_MINUTE, 0))
+    private val _reminderTime = MutableStateFlow(sp.getInt(KEY_HOUR, AppConfig.DEFAULT_REMINDER_HOUR) to sp.getInt(KEY_MINUTE, AppConfig.DEFAULT_REMINDER_MINUTE))
     /** Time of day (hour, minute) the daily check posts notifications. */
     val reminderTime: StateFlow<Pair<Int, Int>> = _reminderTime
 
@@ -51,7 +52,7 @@ class Prefs(context: Context) {
         _reminderTime.value = hour to minute
     }
 
-    private val _taskLead = MutableStateFlow(sp.getInt(KEY_TASK_LEAD, 10))
+    private val _taskLead = MutableStateFlow(sp.getInt(KEY_TASK_LEAD, AppConfig.DEFAULT_TASK_REMIND_MINUTES))
     /** Minutes before a planner task's start time to remind, unless the task sets its own. */
     val taskLead: StateFlow<Int> = _taskLead
 

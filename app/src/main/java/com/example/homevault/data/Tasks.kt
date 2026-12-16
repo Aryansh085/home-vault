@@ -95,6 +95,10 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE day < :day AND done = 0 ORDER BY day, timeMinutes IS NULL, timeMinutes, id")
     fun observeUnfinishedBefore(day: Long): Flow<List<Task>>
 
+    /** Deletes every task planned on [day] or earlier; returns how many went. */
+    @Query("DELETE FROM tasks WHERE day <= :day")
+    suspend fun deleteUpTo(day: Long): Int
+
     @Query("SELECT COUNT(*) FROM tasks")
     fun observeCount(): Flow<Int>
 

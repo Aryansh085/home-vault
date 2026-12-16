@@ -1,5 +1,6 @@
 package com.example.homevault.backup
 
+import com.example.homevault.util.AppConfig
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -37,7 +38,7 @@ object AutoBackup {
     private const val KEY_LAST = "last_backup"
     private const val KEY_LAST_ERROR = "last_error"
     private const val KEY_ALIAS = "homevault_backup_password"
-    const val KEEP = 3
+    const val KEEP = AppConfig.AUTO_BACKUP_KEEP
 
     data class Status(val folder: Uri?, val lastBackup: Long?, val lastError: String?)
 
@@ -91,9 +92,9 @@ object AutoBackup {
     }
 
     private fun schedule(context: Context, policy: ExistingPeriodicWorkPolicy) {
-        val req = PeriodicWorkRequestBuilder<AutoBackupWorker>(7, TimeUnit.DAYS)
+        val req = PeriodicWorkRequestBuilder<AutoBackupWorker>(AppConfig.AUTO_BACKUP_EVERY_DAYS, TimeUnit.DAYS)
             // Turning it on makes a backup straight away, so the first scheduled one is a week later.
-            .setInitialDelay(7, TimeUnit.DAYS)
+            .setInitialDelay(AppConfig.AUTO_BACKUP_EVERY_DAYS, TimeUnit.DAYS)
             .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).setRequiresStorageNotLow(true).build())
             .build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK, policy, req)
