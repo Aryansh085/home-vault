@@ -110,7 +110,7 @@ fun HomeVaultNav(openItemId: Long?, openAlerts: Boolean, onOpened: () -> Unit) {
                 )
             }
             composable(Tab.ITEMS.route) {
-                ItemListScreen(onOpenItem = nav::openItem, onAddItem = { nav.editItem() })
+                ItemListScreen(onOpenItem = nav::openItem, onAddItem = { nav.editItem() }, onOpenNote = nav::openNote)
             }
             composable(Tab.NOTES.route) { NotesScreen(onOpenNote = nav::openNote, onAddNote = { nav.openNote() }) }
             composable(Tab.ALERTS.route) { AlertsScreen(onOpenItem = nav::openItem) }

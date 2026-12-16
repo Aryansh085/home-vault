@@ -18,6 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.Add
 import com.example.homevault.data.Note
+import com.example.homevault.reminders.Reminders
 import androidx.compose.material.icons.filled.Lock
 import com.example.homevault.ui.notes.NoteTitle
 import com.example.homevault.ui.notes.rememberPrivateGuard
@@ -253,6 +254,7 @@ private fun DueRow(event: DueEvent, onClick: () -> Unit) {
         DueKind.SERVICE -> Icons.Default.Handyman
     }
     val what = when {
+        event.dueKm != null -> Reminders.title(event)
         days >= 0 -> "${event.kind.label} ${event.date.relative()}"
         event.kind == DueKind.SERVICE -> "Service overdue since ${event.date.asDate()}"
         event.kind == DueKind.AMC -> "AMC lapsed ${event.date.relative()}"

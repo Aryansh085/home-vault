@@ -51,6 +51,11 @@ import coil.compose.AsyncImage
 import com.example.homevault.HomeVaultApp
 import com.example.homevault.data.Group
 import com.example.homevault.data.Item
+import com.example.homevault.data.Note
+import com.example.homevault.data.searchItems
+import com.example.homevault.data.searchNotes
+import com.example.homevault.data.snippet
+import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import com.example.homevault.ui.EmptyState
 import com.example.homevault.ui.StatusPill
 import com.example.homevault.ui.icon
@@ -60,9 +65,14 @@ import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ItemListScreen(onOpenItem: (Long) -> Unit, onAddItem: () -> Unit) {
+fun ItemListScreen(onOpenItem: (Long) -> Unit, onAddItem: () -> Unit, onOpenNote: (Long) -> Unit) {
     val app = LocalContext.current.applicationContext as HomeVaultApp
-    val items by app.repository.items.observeAll().collectAsStateWithLifecycle(initialValue = null)
+    val repo = app.repository
+    val items by repo.items.observeAll().collectAsStateWithLifecycle(initialValue = null)
+    val documents by repo.documents.observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
+    val amcs by repo.amcs.observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
+    val services by repo.services.observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
+    val notes by repo.notes.observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
     val lead by app.prefs.leadDays.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var group by rememberSaveable { mutableStateOf<Group?>(null) }
@@ -78,19 +88,16 @@ fun ItemListScreen(onOpenItem: (Long) -> Unit, onAddItem: () -> Unit) {
             EmptyState(Icons.Default.Inventory2, "Nothing here yet", "Tap + to add an appliance, vehicle, insurance policy, licence or subscription.", Modifier.padding(padding))
             return@Scaffold
         }
-        val q = query.trim()
-        val shown = all.filter { item ->
-            (group == null || item.category.group == group) &&
-                (q.isEmpty() || listOf(item.name, item.brand, item.model, item.serialNumber, item.location, item.seller)
-                    .any { it.contains(q, ignoreCase = true) })
-        }
+        val shown = searchItems(query, all.filter { group == null || it.category.group == group }, documents, amcs, services)
+        // Notes aren't in any group, so they only show up for an unfiltered search.
+        val noteHits = if (group == null) searchNotes(query, notes) else emptyList()
         val present = Group.entries.filter { g -> all.any { it.category.group == g } }
 
         Column(Modifier.padding(top = padding.calculateTopPadding())) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Search name, brand, serial, room…") },
+                placeholder = { Text("Search things, papers, serials, notes…") },
                 leadingIcon = { Icon(Icons.Default.Search, null) },
                 trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, "Clear") } },
                 singleLine = true,
@@ -112,14 +119,20 @@ fun ItemListScreen(onOpenItem: (Long) -> Unit, onAddItem: () -> Unit) {
             } else {
                 Spacer(Modifier.height(8.dp))
             }
-            if (shown.isEmpty()) {
+            if (shown.isEmpty() && noteHits.isEmpty()) {
                 EmptyState(Icons.Default.SearchOff, "No matches", "Try a different search or filter.")
             } else {
                 LazyColumn(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(shown, key = { it.id }) { ItemRow(it, warnDays(it, lead)) { onOpenItem(it.id) } }
+                    items(shown, key = { it.item.id }) { hit -> ItemRow(hit.item, hit.where, warnDays(hit.item, lead)) { onOpenItem(hit.item.id) } }
+                    if (noteHits.isNotEmpty()) {
+                        item(key = "notes-header") {
+                            Text("In your notes", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                        }
+                        items(noteHits, key = { "note-${it.id}" }) { note -> NoteHitRow(note, query) { onOpenNote(note.id) } }
+                    }
                 }
             }
         }
@@ -127,7 +140,7 @@ fun ItemListScreen(onOpenItem: (Long) -> Unit, onAddItem: () -> Unit) {
 }
 
 @Composable
-private fun ItemRow(item: Item, leadDays: Int, onClick: () -> Unit) {
+private fun ItemRow(item: Item, where: String?, leadDays: Int, onClick: () -> Unit) {
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             ItemThumb(item, Modifier.size(56.dp))
@@ -137,7 +150,25 @@ private fun ItemRow(item: Item, leadDays: Int, onClick: () -> Unit) {
                 val sub = listOf(listOf(item.brand, item.model).filter { it.isNotBlank() }.joinToString(" "), item.location)
                     .filter { it.isNotBlank() }.joinToString(" · ")
                 if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (where != null) Text(where, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 StatusPill(expiryStatus(item.category, item.warrantyUntil, leadDays), Modifier.padding(top = 4.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoteHitRow(note: Note, query: String, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Filled.StickyNote2, null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(note.title.ifBlank { "Untitled" }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (note.body.isNotBlank()) {
+                    val words = query.trim().split(Regex("""\s+"""))
+                    Text(snippet(note.body, words), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }

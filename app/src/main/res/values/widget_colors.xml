@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home screen widget. Night versions are in values-night. -->
+    <color name="widget_bg">#FFFFFFFF</color>
+    <color name="widget_title">#FF0F6E66</color>
+    <color name="widget_text">#FF1A1C1C</color>
+    <color name="widget_muted">#FF6F7977</color>
+    <color name="widget_warn">#FFB4541E</color>
+    <color name="widget_bad">#FFC62828</color>
+</resources>

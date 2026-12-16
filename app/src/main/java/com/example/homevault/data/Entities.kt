@@ -27,6 +27,9 @@ data class Item(
     val createdAt: Long = System.currentTimeMillis(),
     /** Days before [warrantyUntil] to start reminding; null = the default for its kind, [REMIND_OFF] = never. */
     val remindDays: Int? = null,
+    /** Vehicles: the latest odometer reading entered outside a service, and the day it was read. */
+    val odometerKm: Int? = null,
+    val odometerAt: Long? = null,
 )
 
 /** A remindDays value meaning "don't remind me about this one". */

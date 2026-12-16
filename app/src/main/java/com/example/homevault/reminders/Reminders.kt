@@ -1,6 +1,7 @@
 package com.example.homevault.reminders
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -24,6 +25,11 @@ import com.example.homevault.R
 import com.example.homevault.data.DueEvent
 import com.example.homevault.data.DueKind
 import com.example.homevault.data.alertsFor
+import com.example.homevault.data.fields
+import com.example.homevault.data.kmStatus
+import com.example.homevault.widget.WidgetUpdater
+import kotlinx.coroutines.flow.first
+import java.time.YearMonth
 import com.example.homevault.util.asDate
 import com.example.homevault.util.daysFromToday
 import com.example.homevault.util.relative
@@ -33,6 +39,8 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
+/** Every notification posted here first checks [canNotify]; lint can't see through that helper. */
+@SuppressLint("MissingPermission")
 object Reminders {
     const val CHANNEL = "due_dates"
     const val EXTRA_ITEM_ID = "itemId"
@@ -92,6 +100,13 @@ object Reminders {
 
     fun title(event: DueEvent): String {
         val d = event.date.daysFromToday()
+        event.dueKm?.let { km ->
+            return when {
+                (event.lastKm ?: 0) >= km -> "Service due: past %,d km".format(km)
+                d <= 0 -> "Service at %,d km is likely due now".format(km)
+                else -> "Service at %,d km, likely ${event.date.relative()}".format(km)
+            }
+        }
         if (d < 0) return when (event.kind) {
             DueKind.WARRANTY -> "Warranty ended ${event.date.relative()}"
             DueKind.RENEWAL -> "Lapsed ${event.date.relative()}: not renewed"
@@ -108,12 +123,43 @@ object Reminders {
         }
     }
 
-    private fun body(event: DueEvent): String = when (event.kind) {
+    private fun body(event: DueEvent): String = if (event.dueKm != null) kmBody(event) else when (event.kind) {
         DueKind.WARRANTY -> "${event.itemName}: warranty valid until ${event.date.asDate()}. Get any issues checked while it's free."
         DueKind.RENEWAL -> "${event.itemName}: valid until ${event.date.asDate()}. Renew in time to avoid a lapse."
         DueKind.EXPIRY -> "${event.itemName}: valid until ${event.date.asDate()}. Start the renewal early."
         DueKind.AMC -> "${event.itemName}: maintenance contract ends ${event.date.asDate()}. Renew to stay covered."
         DueKind.SERVICE -> "${event.itemName}: next service due ${event.date.asDate()}."
+    }
+
+    private fun kmBody(event: DueEvent): String {
+        val due = event.dueKm!!
+        val last = event.lastKm ?: return "${event.itemName}: next service at %,d km.".format(due)
+        return if (last >= due) "${event.itemName}: the odometer read %,d km, past the %,d km service.".format(last, due)
+        else "${event.itemName}: about %,d km to go to the %,d km service, going by how much it's driven. Update the odometer for a better estimate.".format(due - last, due)
+    }
+
+    /** Asks for a fresh odometer reading so a distance-based service can be predicted. */
+    fun notifyOdometer(context: Context, itemId: Long, itemName: String, dueKm: Int) {
+        if (!canNotify(context)) return
+        val id = "ODO:$itemId".hashCode()
+        val open = PendingIntent.getActivity(
+            context, id,
+            Intent(context, MainActivity::class.java)
+                .putExtra(EXTRA_ITEM_ID, itemId)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val text = "Enter the odometer reading so HomeVault can tell when the %,d km service is due.".format(dueKm)
+        val n = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("How far has $itemName gone?")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .applyPrivacy(context)
+            .build()
+        NotificationManagerCompat.from(context).notify(id, n)
     }
 
     fun notify(context: Context, event: DueEvent) {
@@ -260,9 +306,35 @@ class ReminderWorker(context: Context, private val params: WorkerParameters) : C
             val live = events.map { it.key }.toSet()
             prefs.notified = sent.filterTo(mutableSetOf()) { it.substringBefore('|') in live }
             prefs.forgetExcept(live)
+
+            askForOdometer(app)
+            WidgetUpdater.update(applicationContext)
             return Result.success()
         } finally {
             if (Reminders.isDaily(params)) Reminders.scheduleNext(applicationContext)
         }
+    }
+
+    /**
+     * Once a month, for each vehicle with a service due by distance whose last reading is over
+     * [ODO_STALE_DAYS] old, asks for a new reading.
+     */
+    private suspend fun askForOdometer(app: HomeVaultApp) {
+        val month = YearMonth.now().toString()
+        val asked = app.prefs.odometerAsked.filterTo(mutableSetOf()) { it.endsWith("|$month") }
+        val services = app.repository.services.observeAll().first().groupBy { it.itemId }
+        for (item in app.repository.items.observeAll().first()) {
+            if (!item.category.fields.hasOdometer) continue
+            val km = kmStatus(item, services[item.id].orEmpty()) ?: continue
+            if ((km.kmLeft ?: 1) <= 0) continue // already past: the service reminder covers it
+            val lastAt = km.last?.date
+            if (lastAt != null && lastAt.daysFromToday() > -ODO_STALE_DAYS) continue
+            if (asked.add("${item.id}|$month")) Reminders.notifyOdometer(applicationContext, item.id, item.name, km.dueKm)
+        }
+        app.prefs.odometerAsked = asked
+    }
+
+    private companion object {
+        const val ODO_STALE_DAYS = 30
     }
 }

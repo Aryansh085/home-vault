@@ -170,7 +170,7 @@ fun ServiceDialog(initial: ServiceRecord, showKm: Boolean, defaultDays: Int, onS
                         }
                     }
                 }
-                if (next != null) ReminderChoice(remind, defaultDays, { remind = it })
+                if (next != null || (showKm && nextKm.isNotBlank())) ReminderChoice(remind, defaultDays, { remind = it })
                 error?.let { Text(it, color = StatusColors.bad, style = MaterialTheme.typography.bodySmall) }
                 if (!isNew) TextButton(onClick = onDelete) { Text("Delete this record", color = StatusColors.bad) }
             }
@@ -185,6 +185,39 @@ fun ServiceDialog(initial: ServiceRecord, showKm: Boolean, defaultDays: Int, onS
                         odometerKm = km.toIntOrNull().takeIf { showKm }, nextDueKm = nextKm.toIntOrNull().takeIf { showKm }, remindDays = remind,
                     ))
                 }
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+fun OdometerDialog(lastKm: Int?, onSave: (Int) -> Unit, onDismiss: () -> Unit) {
+    var km by rememberSaveable { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Update odometer") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Today's reading. HomeVault uses it to work out when the next service falls due.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                KmInput(km, { km = it; error = null }, "Odometer reading")
+                lastKm?.let { Text("Last reading: %,d km".format(it), style = MaterialTheme.typography.bodySmall) }
+                error?.let { Text(it, color = StatusColors.bad, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val v = km.toIntOrNull()
+                error = when {
+                    v == null -> "Enter the reading."
+                    lastKm != null && v < lastKm -> "That's lower than the last reading (%,d km).".format(lastKm)
+                    else -> null
+                }
+                if (error == null && v != null) onSave(v)
             }) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },

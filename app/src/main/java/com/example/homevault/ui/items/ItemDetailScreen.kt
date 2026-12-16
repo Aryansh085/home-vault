@@ -31,6 +31,11 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -64,6 +69,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.homevault.HomeVaultApp
 import com.example.homevault.data.Amc
+import com.example.homevault.data.DocType
+import com.example.homevault.data.KmStatus
+import com.example.homevault.data.OdoReading
+import com.example.homevault.data.kmStatus
+import com.example.homevault.data.odometerReadings
 import com.example.homevault.data.DueKind
 import com.example.homevault.data.Group
 import com.example.homevault.data.fields
@@ -91,7 +101,7 @@ import java.io.File
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ItemDetailScreen(itemId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
-    val vm = appViewModel { ItemDetailViewModel(it.repository, itemId) }
+    val vm = appViewModel { ItemDetailViewModel(it, it.repository, itemId) }
     val s by vm.state.collectAsStateWithLifecycle()
     val newDoc by vm.newDoc.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -101,6 +111,24 @@ fun ItemDetailScreen(itemId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     var editingAmc by remember { mutableStateOf<Amc?>(null) }
     var editingService by remember { mutableStateOf<ServiceRecord?>(null) }
+    var claimDialog by remember { mutableStateOf(false) }
+    var odometerDialog by remember { mutableStateOf(false) }
+    val claimPack by vm.claimPack.collectAsStateWithLifecycle()
+
+    LaunchedEffect(claimPack) {
+        when (val c = claimPack) {
+            is ClaimPackState.Ready -> {
+                claimDialog = false
+                vm.claimPackHandled()
+                shareFile(context, c.file, "application/pdf", c.file.nameWithoutExtension)
+            }
+            ClaimPackState.Failed -> {
+                vm.claimPackHandled()
+                Toast.makeText(context, "Couldn't make the claim pack", Toast.LENGTH_SHORT).show()
+            }
+            else -> {}
+        }
+    }
 
     val camera = rememberCamera("doc") { vm.captured(it) }
     val picker = rememberFilePicker { vm.picked(it) }
@@ -115,6 +143,7 @@ fun ItemDetailScreen(itemId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
                 title = { Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 actions = {
+                    IconButton(onClick = { claimDialog = true }) { Icon(Icons.Default.Share, "Share claim pack") }
                     IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "Edit") }
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More") }
@@ -136,6 +165,9 @@ fun ItemDetailScreen(itemId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
         ) {
             item { Header(item, warnDays(item, lead)) }
             item { DetailsCard(item) }
+            if (item.category.fields.hasOdometer) item {
+                OdometerCard(odometerReadings(item, s.services).lastOrNull(), kmStatus(item, s.services)) { odometerDialog = true }
+            }
 
             item {
                 SectionHeader("Documents") {
@@ -178,6 +210,22 @@ fun ItemDetailScreen(itemId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
     }
     editingService?.let { rec ->
         ServiceDialog(rec, showKm = item.category.fields.hasOdometer, defaultDays = lead.getValue(DueKind.SERVICE), onSave = { vm.saveService(it); editingService = null }, onDelete = { vm.deleteService(rec); editingService = null }, onDismiss = { editingService = null })
+    }
+    if (claimDialog) {
+        ClaimPackDialog(
+            docs = s.documents,
+            hasHistory = s.services.isNotEmpty(),
+            working = claimPack == ClaimPackState.Working,
+            onCreate = vm::buildClaimPack,
+            onDismiss = { claimDialog = false },
+        )
+    }
+    if (odometerDialog) {
+        OdometerDialog(
+            lastKm = odometerReadings(item, s.services).lastOrNull()?.km,
+            onSave = { vm.updateOdometer(it); odometerDialog = false },
+            onDismiss = { odometerDialog = false },
+        )
     }
     if (confirmDelete) {
         AlertDialog(
@@ -390,6 +438,105 @@ private fun ServiceRow(rec: ServiceRecord, isLatest: Boolean, showKm: Boolean, o
             }
         }
     }
+}
+
+@Composable
+private fun OdometerCard(last: OdoReading?, km: KmStatus?, onUpdate: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Speed, null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    last?.let { "%,d km".format(it.km) } ?: "Odometer",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    last?.let { "Read ${it.date.relative()}" } ?: "No reading yet",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                km?.let { k ->
+                    val left = k.kmLeft
+                    val (text, color) = when {
+                        left == null -> "Next service at %,d km".format(k.dueKm) to MaterialTheme.colorScheme.primary
+                        left <= 0 -> "Next service was due at %,d km".format(k.dueKm) to StatusColors.bad
+                        else -> ("Next service at %,d km · %,d km to go".format(k.dueKm, left) +
+                            (k.projected?.let { " · likely around ${it.asDate()}" } ?: "")) to MaterialTheme.colorScheme.primary
+                    }
+                    Text(text, style = MaterialTheme.typography.bodySmall, color = color)
+                    if (k.projected == null && (left ?: 1) > 0) {
+                        Text(
+                            "Update the reading every few weeks and HomeVault will work out when that falls due.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            TextButton(onClick = onUpdate) { Text("Update") }
+        }
+    }
+}
+
+@Composable
+private fun ClaimPackDialog(
+    docs: List<ItemDocument>,
+    hasHistory: Boolean,
+    working: Boolean,
+    onCreate: (Set<Long>, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    // Manuals are long and rarely asked for; everything else is picked to start with.
+    var chosen by remember { mutableStateOf(docs.filter { it.type != DocType.MANUAL }.map { it.id }.toSet()) }
+    var history by remember { mutableStateOf(true) }
+    AlertDialog(
+        onDismissRequest = { if (!working) onDismiss() },
+        title = { Text("Share claim pack") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    "One PDF with this item's details and the papers you pick, ready to send to a service centre or insurer.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (docs.isEmpty()) {
+                    Text(
+                        "No documents attached yet, so the pack will have the details only.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                docs.forEach { d ->
+                    val on = d.id in chosen
+                    val toggle = { chosen = if (on) chosen - d.id else chosen + d.id }
+                    Row(Modifier.fillMaxWidth().clickable(enabled = !working, onClick = toggle), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = on, onCheckedChange = { toggle() }, enabled = !working)
+                        Column {
+                            Text(d.title, style = MaterialTheme.typography.bodyLarge)
+                            Text(d.type.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                if (hasHistory) {
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    Row(Modifier.fillMaxWidth().clickable(enabled = !working) { history = !history }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = history, onCheckedChange = { history = it }, enabled = !working)
+                        Text("Service history", style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+                if (working) {
+                    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Preparing…", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(enabled = !working, onClick = { onCreate(chosen, history) }) { Text("Create & share") } },
+        dismissButton = { TextButton(enabled = !working, onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** Rooms and registration numbers read fine bare under the title; other groups need their label. */

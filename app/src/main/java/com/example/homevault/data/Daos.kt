@@ -30,6 +30,9 @@ interface ItemDao {
 
 @Dao
 interface DocumentDao {
+    @Query("SELECT * FROM documents ORDER BY addedAt DESC")
+    fun observeAll(): Flow<List<ItemDocument>>
+
     @Query("SELECT * FROM documents WHERE itemId = :itemId ORDER BY addedAt DESC")
     fun forItem(itemId: Long): Flow<List<ItemDocument>>
 

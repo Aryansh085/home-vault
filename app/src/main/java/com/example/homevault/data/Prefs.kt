@@ -125,7 +125,13 @@ class Prefs(context: Context) {
         get() = sp.getStringSet(KEY_NOTIFIED, emptySet())!!.toSet()
         set(value) = sp.edit().putStringSet(KEY_NOTIFIED, value).apply()
 
+    /** Odometer reading requests already sent, as "<item id>|<yyyy-MM>": at most one a month each. */
+    var odometerAsked: Set<String>
+        get() = sp.getStringSet(KEY_ODO_ASKED, emptySet())!!.toSet()
+        set(value) = sp.edit().putStringSet(KEY_ODO_ASKED, value).apply()
+
     private companion object {
+        const val KEY_ODO_ASKED = "odometer_asked"
         const val KEY_LEAD = "lead_days"
         const val KEY_ON = "reminders_on"
         const val KEY_NOTIFIED = "notified"
