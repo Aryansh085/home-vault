@@ -26,4 +26,11 @@ class CategoryMergeTest {
         )
         assertEquals(listOf("Vehicle"), pickableCategories.filter { it.group == Group.VEHICLE }.map { it.label })
     }
+
+    @Test
+    fun addItemLeavesPersonalIdsToFamilyDocuments() {
+        assertEquals(false, com.example.homevault.data.addItemCategories.contains(com.example.homevault.data.Category.ID_DOCUMENT))
+        // Papers about things stay.
+        assertEquals(true, com.example.homevault.data.addItemCategories.contains(com.example.homevault.data.Category.VEHICLE_PAPERS))
+    }
 }

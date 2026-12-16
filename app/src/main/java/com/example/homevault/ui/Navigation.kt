@@ -201,6 +201,7 @@ fun HomeVaultNav(openItemId: Long?, openAlerts: Boolean, openTaskDay: Long?, onO
                 val id = it.arguments!!.getLong("id")
                 ItemEditScreen(
                     itemId = id,
+                    onOpenPeople = { nav.popBackStack(); nav.navigate("people") },
                     onDone = { savedId ->
                         nav.popBackStack()
                         // A brand-new item opens its detail page so documents/AMC can be added next.

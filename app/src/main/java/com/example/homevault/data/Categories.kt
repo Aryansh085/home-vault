@@ -129,3 +129,9 @@ val Category.fields: Fields get() = group.fields
 
 /** The categories offered when adding or editing: retired ones are left out. */
 val pickableCategories: List<Category> = Category.entries.filter { it.mergedInto == null }
+
+/**
+ * What "Add item" offers. A person's IDs (Aadhaar, PAN, passport, licence) are added from Family documents
+ * instead, so IDs & licences is left out here; existing ones still open and edit as before.
+ */
+val addItemCategories: List<Category> = pickableCategories - Category.ID_DOCUMENT

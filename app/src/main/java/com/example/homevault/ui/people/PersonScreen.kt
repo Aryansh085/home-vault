@@ -1,5 +1,16 @@
 package com.example.homevault.ui.people
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import android.widget.Toast
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -24,7 +35,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CameraAlt
@@ -104,26 +114,46 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 /** The papers people usually keep, each saved as a document of [category]. */
-private data class DocPreset(val name: String, val category: Category, val icon: ImageVector, val colors: List<Color>)
+private data class DocPreset(
+    val name: String,
+    val category: Category,
+    val icon: ImageVector,
+    val colors: List<Color>,
+    val numberLabel: String = "Document number",
+    val detailsHint: String = "Anything worth noting",
+    val numeric: Boolean = false,
+)
 
 private val DocPresets = listOf(
-    DocPreset("Aadhaar card", Category.ID_DOCUMENT, Icons.Default.Badge, listOf(Color(0xFFE65100), Color(0xFFF9A825))),
-    DocPreset("PAN card", Category.ID_DOCUMENT, Icons.Default.CreditCard, listOf(Color(0xFF1565C0), Color(0xFF00ACC1))),
-    DocPreset("Passport", Category.ID_DOCUMENT, Icons.Default.FlightTakeoff, listOf(Color(0xFF283593), Color(0xFF7E57C2))),
-    DocPreset("Driving licence", Category.ID_DOCUMENT, Icons.Default.DirectionsCar, listOf(Color(0xFF2E7D32), Color(0xFF00897B))),
-    DocPreset("Voter ID", Category.ID_DOCUMENT, Icons.Default.HowToVote, listOf(Color(0xFF6A1B9A), Color(0xFFD81B60))),
-    DocPreset("Degree / marksheet", Category.CERTIFICATE, Icons.Default.School, listOf(Color(0xFFC62828), Color(0xFFFF7043))),
-    DocPreset("Birth certificate", Category.CERTIFICATE, Icons.Default.ChildCare, listOf(Color(0xFF00838F), Color(0xFF26A69A))),
+    DocPreset("Aadhaar card", Category.ID_DOCUMENT, Icons.Default.Badge, listOf(Color(0xFFE65100), Color(0xFFF9A825)), numberLabel = "Aadhaar number", detailsHint = "Name on card, date of birth, enrolment ID", numeric = true),
+    DocPreset("PAN card", Category.ID_DOCUMENT, Icons.Default.CreditCard, listOf(Color(0xFF1565C0), Color(0xFF00ACC1)), numberLabel = "PAN number", detailsHint = "Name and father's name as on the card"),
+    DocPreset("Passport", Category.ID_DOCUMENT, Icons.Default.FlightTakeoff, listOf(Color(0xFF283593), Color(0xFF7E57C2)), numberLabel = "Passport number", detailsHint = "Place of issue, file number, valid until"),
+    DocPreset("Driving licence", Category.ID_DOCUMENT, Icons.Default.DirectionsCar, listOf(Color(0xFF2E7D32), Color(0xFF00897B)), numberLabel = "Licence number", detailsHint = "Vehicle classes, issuing RTO, valid until"),
+    DocPreset("Voter ID", Category.ID_DOCUMENT, Icons.Default.HowToVote, listOf(Color(0xFF6A1B9A), Color(0xFFD81B60)), numberLabel = "Voter ID (EPIC) number", detailsHint = "Constituency, part and serial number"),
+    DocPreset("Degree / marksheet", Category.CERTIFICATE, Icons.Default.School, listOf(Color(0xFFC62828), Color(0xFFFF7043)), numberLabel = "Roll / registration number", detailsHint = "University or board, year, marks or grade"),
+    DocPreset("Birth certificate", Category.CERTIFICATE, Icons.Default.ChildCare, listOf(Color(0xFF00838F), Color(0xFF26A69A)), numberLabel = "Registration number", detailsHint = "Date and place of birth, issued by"),
     DocPreset("Other", Category.ID_DOCUMENT, Icons.Default.Description, listOf(Color(0xFF455A64), Color(0xFF78909C))),
 )
 
+/** The preset a paper was made from, matched by name; "Other" for anything else. */
+private fun presetFor(name: String): DocPreset =
+    DocPresets.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) } ?: DocPresets.last()
+
 /** The icon for a paper: its preset's if the name matches one, otherwise its category's. */
 private fun paperIcon(item: Item): ImageVector =
-    DocPresets.firstOrNull { it.name.equals(item.name, ignoreCase = true) && it.name != "Other" }?.icon ?: item.category.icon
+    presetFor(item.name).takeIf { it.name != "Other" }?.icon ?: item.category.icon
+
+/** Easier to read out: "1234 5678 9012" for a 12-digit Aadhaar number, anything else as typed. */
+fun displayNumber(number: String): String {
+    val digits = number.filter { !it.isWhitespace() }
+    return if (digits.length == 12 && digits.all { it.isDigit() }) digits.chunked(4).joinToString(" ") else number
+}
+
+data class SavedMessage(val itemId: Long, val paperName: String, val text: String, val action: String)
 
 /** What the camera or file picker is adding to. */
 sealed interface AddTarget {
-    data class NewPaper(val name: String, val category: Category) : AddTarget
+    data class NewPaper(val name: String, val category: Category, val number: String = "", val details: String = "") : AddTarget
     data class Pages(val itemId: Long, val name: String) : AddTarget
 }
 
@@ -139,8 +169,8 @@ class PersonViewModel(private val repo: Repository, startName: String) : ViewMod
     /** Waiting for the camera or file picker to come back with pages for this. */
     var awaiting: AddTarget? = null
 
-    /** After saving: the paper's id and a message, offering to add another page. */
-    var saved by mutableStateOf<Pair<Long, String>?>(null)
+    /** After saving: a message, with an offer to add a page to that paper. */
+    var saved by mutableStateOf<SavedMessage?>(null)
 
     fun photoTaken(file: File) = add(listOf(file to "image/jpeg"))
 
@@ -154,11 +184,7 @@ class PersonViewModel(private val repo: Repository, startName: String) : ViewMod
         awaiting = null
         val (itemId, paperName) = when (target) {
             is AddTarget.Pages -> target.itemId to target.name
-            // Picking "Aadhaar card" again for the same person adds pages to the one already there.
-            is AddTarget.NewPaper -> {
-                val same = person.value?.papers?.firstOrNull { it.item.name.equals(target.name, ignoreCase = true) }
-                (same?.item?.id ?: repo.items.insert(Item(name = target.name, category = target.category, location = name))) to target.name
-            }
+            is AddTarget.NewPaper -> paperFor(target) to target.name
         }
         val before = repo.documents.forItemOnce(itemId).size
         files.forEachIndexed { i, (file, mime) ->
@@ -173,7 +199,33 @@ class PersonViewModel(private val repo: Repository, startName: String) : ViewMod
             )
         }
         val pages = if (files.size == 1) "1 page" else "${files.size} pages"
-        saved = itemId to "Saved $pages to $paperName"
+        saved = SavedMessage(itemId, paperName, "Saved $pages to $paperName", "Add another page")
+    }
+
+    /**
+     * The paper to save into. Picking "Aadhaar card" again for the same person reuses the one already there,
+     * filling in the number and details if new ones were typed.
+     */
+    private suspend fun paperFor(t: AddTarget.NewPaper): Long {
+        val number = t.number.trim()
+        val details = t.details.trim()
+        val same = person.value?.papers?.firstOrNull { it.item.name.equals(t.name, ignoreCase = true) }?.item
+        if (same == null) {
+            return repo.items.insert(Item(name = t.name, category = t.category, location = name, serialNumber = number, notes = details))
+        }
+        val updated = same.copy(serialNumber = number.ifEmpty { same.serialNumber }, notes = details.ifEmpty { same.notes })
+        if (updated != same) repo.items.upsert(updated)
+        return same.id
+    }
+
+    /** Just the number and details for now; photos can be added later. */
+    fun saveWithoutPages(t: AddTarget.NewPaper) = viewModelScope.launch {
+        val id = paperFor(t)
+        saved = SavedMessage(id, t.name, "Saved ${t.name}", "Add a photo")
+    }
+
+    fun updateDetails(item: Item, number: String, details: String) = viewModelScope.launch {
+        repo.items.upsert(item.copy(serialNumber = number.trim(), notes = details.trim()))
     }
 
     /** Renames the person on every one of their papers. */
@@ -200,6 +252,8 @@ fun PersonScreen(startName: String, onBack: () -> Unit, onOpenItem: (Long) -> Un
     var choosingType by rememberSaveable { mutableStateOf(false) }
     var namingOther by rememberSaveable { mutableStateOf(false) }
     var source by remember { mutableStateOf<AddTarget?>(null) }
+    var newPaper by remember { mutableStateOf<AddTarget.NewPaper?>(null) }
+    var editing by remember { mutableStateOf<Item?>(null) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<ItemDocument?>(null) }
     val camera = rememberCamera("doc") { vm.photoTaken(it) }
@@ -209,11 +263,10 @@ fun PersonScreen(startName: String, onBack: () -> Unit, onOpenItem: (Long) -> Un
 
     // Aadhaar, licence etc. have a back side: offer to add it straight away.
     LaunchedEffect(vm.saved) {
-        val (itemId, text) = vm.saved ?: return@LaunchedEffect
-        val name = person?.papers?.firstOrNull { it.item.id == itemId }?.item?.name.orEmpty()
-        val r = snackbar.showSnackbar(text, actionLabel = "Add another page", duration = SnackbarDuration.Long)
+        val msg = vm.saved ?: return@LaunchedEffect
+        val r = snackbar.showSnackbar(msg.text, actionLabel = msg.action, duration = SnackbarDuration.Long)
         vm.saved = null
-        if (r == SnackbarResult.ActionPerformed) source = AddTarget.Pages(itemId, name)
+        if (r == SnackbarResult.ActionPerformed) source = AddTarget.Pages(msg.itemId, msg.paperName)
     }
 
     Scaffold(
@@ -285,6 +338,7 @@ fun PersonScreen(startName: String, onBack: () -> Unit, onOpenItem: (Long) -> Un
                         if (doc.mimeType.startsWith("image/")) viewing = doc else openFile(context, File(doc.filePath), doc.mimeType)
                     },
                     onAddPage = { source = AddTarget.Pages(paper.item.id, paper.item.name) },
+                    onEdit = { editing = paper.item },
                 )
             }
         }
@@ -298,7 +352,7 @@ fun PersonScreen(startName: String, onBack: () -> Unit, onOpenItem: (Long) -> Un
             onPick = { i ->
                 choosingType = false
                 val d = DocPresets[i]
-                if (d.name == "Other") namingOther = true else source = AddTarget.NewPaper(d.name, d.category)
+                if (d.name == "Other") namingOther = true else newPaper = AddTarget.NewPaper(d.name, d.category)
             },
             onDismiss = { choosingType = false },
         )
@@ -309,8 +363,31 @@ fun PersonScreen(startName: String, onBack: () -> Unit, onOpenItem: (Long) -> Un
             confirm = "Next",
             label = "Document name",
             placeholder = "e.g. Ration card, Marriage certificate",
-            onDone = { namingOther = false; source = AddTarget.NewPaper(it, Category.ID_DOCUMENT) },
+            onDone = { namingOther = false; newPaper = AddTarget.NewPaper(it, Category.ID_DOCUMENT) },
             onDismiss = { namingOther = false },
+        )
+    }
+    // A new paper: its number and other details, then a photo or files (or no photo for now).
+    newPaper?.let { target ->
+        PaperDetailsDialog(
+            title = "Add ${target.name}",
+            preset = presetFor(target.name),
+            adding = true,
+            onCamera = { n, d -> vm.awaiting = target.copy(number = n, details = d); newPaper = null; camera() },
+            onFiles = { n, d -> vm.awaiting = target.copy(number = n, details = d); newPaper = null; picker(arrayOf("image/*", "application/pdf")) },
+            onSave = { n, d -> vm.saveWithoutPages(target.copy(number = n, details = d)); newPaper = null },
+            onDismiss = { newPaper = null },
+        )
+    }
+    editing?.let { item ->
+        PaperDetailsDialog(
+            title = item.name,
+            preset = presetFor(item.name),
+            initialNumber = item.serialNumber,
+            initialDetails = item.notes,
+            adding = false,
+            onSave = { n, d -> vm.updateDetails(item, n, d); editing = null },
+            onDismiss = { editing = null },
         )
     }
     source?.let { target ->
@@ -335,6 +412,71 @@ fun PersonScreen(startName: String, onBack: () -> Unit, onOpenItem: (Long) -> Un
         )
     }
     viewing?.let { doc -> PhotoViewer(File(doc.filePath), doc.title) { viewing = null } }
+}
+
+/**
+ * A paper's number and anything else worth keeping. When [adding], it ends with the same two big choices as
+ * [SourceDialog], plus saving without a photo for now; otherwise it just saves.
+ */
+@Composable
+private fun PaperDetailsDialog(
+    title: String,
+    preset: DocPreset,
+    adding: Boolean,
+    initialNumber: String = "",
+    initialDetails: String = "",
+    onCamera: (String, String) -> Unit = { _, _ -> },
+    onFiles: (String, String) -> Unit = { _, _ -> },
+    onSave: (String, String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var number by rememberSaveable { mutableStateOf(initialNumber) }
+    var details by rememberSaveable { mutableStateOf(initialDetails) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = number,
+                    onValueChange = { number = it },
+                    label = { Text(preset.numberLabel) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (preset.numeric) KeyboardType.Number else KeyboardType.Ascii,
+                        capitalization = KeyboardCapitalization.Characters,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = details,
+                    onValueChange = { details = it },
+                    label = { Text("Notes") },
+                    placeholder = { Text(preset.detailsHint) },
+                    minLines = 3,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (adding) {
+                    Text("Now add a photo of it", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
+                    Button(onClick = { onCamera(number, details) }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(16.dp)) {
+                        Icon(Icons.Default.CameraAlt, null); Spacer(Modifier.width(10.dp)); Text("Take a photo", style = MaterialTheme.typography.titleMedium)
+                    }
+                    FilledTonalButton(onClick = { onFiles(number, details) }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(16.dp)) {
+                        Icon(Icons.Default.PhotoLibrary, null); Spacer(Modifier.width(10.dp)); Text("Choose photos or PDFs", style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            // Adding: saving without a photo only makes sense once something is typed.
+            TextButton(
+                onClick = { onSave(number, details) },
+                enabled = !adding || number.isNotBlank() || details.isNotBlank(),
+            ) { Text(if (adding) "Save without photo" else "Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** Two big choices: take a photo, or pick photos / PDFs already on the phone. */
@@ -364,8 +506,10 @@ private fun SourceDialog(title: String, onCamera: () -> Unit, onFiles: () -> Uni
 }
 
 @Composable
-private fun PaperCard(paper: Paper, leadDays: Int, onOpen: () -> Unit, onView: (ItemDocument) -> Unit, onAddPage: () -> Unit) {
+private fun PaperCard(paper: Paper, leadDays: Int, onOpen: () -> Unit, onView: (ItemDocument) -> Unit, onAddPage: () -> Unit, onEdit: () -> Unit) {
     val item = paper.item
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     Card(shape = RoundedCornerShape(20.dp)) {
         Row(
             Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
@@ -379,16 +523,34 @@ private fun PaperCard(paper: Paper, leadDays: Int, onOpen: () -> Unit, onView: (
             Column(Modifier.weight(1f)) {
                 Text(item.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val pages = when (paper.files.size) { 0 -> "No pages yet"; 1 -> "1 page"; else -> "${paper.files.size} pages" }
-                Text(
-                    listOf(item.serialNumber, pages).filter { it.isNotBlank() }.joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Text(pages, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
             expiryStatus(item.category, item.warrantyUntil, leadDays)?.let { StatusPill(it) }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Details", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "Edit number and notes of ${item.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (item.serialNumber.isNotBlank()) {
+                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                            Text(presetFor(item.name).numberLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(displayNumber(item.serialNumber), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        }
+                        IconButton(onClick = {
+                            clipboard.setText(AnnotatedString(item.serialNumber.filter { !it.isWhitespace() }))
+                            Toast.makeText(context, "Number copied", Toast.LENGTH_SHORT).show()
+                        }) { Icon(Icons.Default.ContentCopy, "Copy number") }
+                    }
+                }
+            }
+            if (item.notes.isNotBlank()) {
+                Text(item.notes, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            }
+            if (item.serialNumber.isBlank() && item.notes.isBlank()) {
+                TextButton(onClick = onEdit, contentPadding = PaddingValues(0.dp)) {
+                    Icon(Icons.Default.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Add number and notes")
+                }
+            }
         }
         LazyRow(
             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 14.dp, top = 4.dp),

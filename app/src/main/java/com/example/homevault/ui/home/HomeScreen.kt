@@ -128,7 +128,7 @@ fun HomeScreen(
             // Three compact tiles; the space below stays free.
             AddTile(
                 title = "Add item",
-                subtitle = "Appliances, vehicles, insurance, ID papers",
+                subtitle = "Appliances, vehicles, insurance, bills",
                 count = countText(s.itemCount, "item"),
                 icon = Icons.Default.AddHome,
                 colors = ItemGradient,

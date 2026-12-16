@@ -1,5 +1,8 @@
 package com.example.homevault.ui.items
 
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.filled.FolderShared
+import com.example.homevault.data.addItemCategories
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
 import androidx.compose.foundation.clickable
@@ -93,7 +96,7 @@ import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ItemEditScreen(itemId: Long, onDone: (Long?) -> Unit) {
+fun ItemEditScreen(itemId: Long, onDone: (Long?) -> Unit, onOpenPeople: () -> Unit = {}) {
     val vm = appViewModel { ItemEditViewModel(it, it.repository, itemId) }
     val f = vm.form
     val labels = f.category.fields
@@ -113,7 +116,7 @@ fun ItemEditScreen(itemId: Long, onDone: (Long?) -> Unit) {
         (f.category.group != Group.DOCUMENT && (f.location.isNotBlank() || f.serial.isNotBlank()))
     BackHandler(enabled = itemId == 0L && !choosing) { choosing = true }
     if (choosing) {
-        CategoryPicker(onPick = { c -> vm.update { it.copy(category = c) }; choosing = false }, onCancel = { onDone(null) })
+        CategoryPicker(onPick = { c -> vm.update { it.copy(category = c) }; choosing = false }, onCancel = { onDone(null) }, onOpenPeople = onOpenPeople)
         return
     }
 
@@ -282,7 +285,7 @@ private const val DAY = 24 * 60 * 60 * 1000L
 /** Step one of adding: big, plainly worded choices instead of a dropdown. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CategoryPicker(onPick: (Category) -> Unit, onCancel: () -> Unit) {
+private fun CategoryPicker(onPick: (Category) -> Unit, onCancel: () -> Unit, onOpenPeople: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -302,7 +305,25 @@ private fun CategoryPicker(onPick: (Category) -> Unit, onCancel: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            pickableCategories.groupBy { it.group }.forEach { (group, list) ->
+            // Personal papers live in Family documents now: point there for anyone looking for them.
+            item(key = "family-docs") {
+                Card(
+                    onClick = onOpenPeople,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                ) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.FolderShared, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(28.dp))
+                        Spacer(Modifier.width(16.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Aadhaar, PAN, passport, degree?", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            Text("Keep them in Family documents, a folder for each person", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                        }
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                    }
+                }
+            }
+            addItemCategories.groupBy { it.group }.forEach { (group, list) ->
                 item(key = "group-${group.name}") {
                     Text(
                         group.label,

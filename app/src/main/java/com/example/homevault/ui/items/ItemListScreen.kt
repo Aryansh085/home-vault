@@ -89,7 +89,7 @@ fun ItemListScreen(onOpenItem: (Long) -> Unit, onAddItem: () -> Unit, onOpenNote
     ) { padding ->
         val all = items ?: return@Scaffold
         if (all.isEmpty()) {
-            EmptyState(Icons.Default.Inventory2, "Nothing here yet", "Tap + to add an appliance, vehicle, insurance policy, licence or subscription.", Modifier.padding(padding))
+            EmptyState(Icons.Default.Inventory2, "Nothing here yet", "Tap + to add an appliance, vehicle, insurance policy or subscription.", Modifier.padding(padding))
             return@Scaffold
         }
         val shown = searchItems(query, all.filter { group == null || it.category.group == group }, documents, amcs, services)
