@@ -67,7 +67,7 @@ enum class Group(val label: String, val fields: Fields) {
     INSURANCE(
         "Insurance",
         Fields(
-            brand = "Insurer", model = "Plan name", serial = "Policy number", location = "Covers (vehicle no. / members)",
+            brand = "Insurer", model = "Plan name", serial = "Policy number", location = "Covers",
             purchaseSection = "Policy", purchaseDate = "Policy start date", price = "Premium paid", seller = "Agent / broker",
             expirySection = "Renewal", expiry = "Policy valid until", expiryNoun = "Policy",
             expiryFrom = "from start", dueKind = DueKind.RENEWAL, coverAmount = "Sum insured / IDV",
