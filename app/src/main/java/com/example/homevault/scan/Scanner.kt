@@ -7,7 +7,9 @@ import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -18,7 +20,8 @@ data class ScanResult(val lines: List<String>, val barcodes: List<String>)
 /** On-device OCR and barcode reading (ML Kit). Nothing leaves the phone. */
 object Scanner {
     suspend fun read(context: Context, uri: Uri): ScanResult {
-        val image = InputImage.fromFilePath(context, uri)
+        // Decoding a full-size camera photo is slow: keep it off the main thread.
+        val image = withContext(Dispatchers.IO) { InputImage.fromFilePath(context, uri) }
         val textClient = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         val barcodeClient = BarcodeScanning.getClient()
         try {
