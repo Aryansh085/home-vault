@@ -122,7 +122,10 @@ class ItemEditViewModel(
         busy = "Reading label…"
         val result = runCatching { Scanner.read(context, Uri.fromFile(file)) }
         busy = null
-        result.onFailure { message = "Couldn't read that photo. Try again with better light." }
+        result.onFailure {
+            file.delete() // not attached to anything: don't leave it in the vault
+            message = "Couldn't read that photo. Try again with better light."
+        }
         result.onSuccess { scan ->
             pending += PendingDoc(file.absolutePath, "image/jpeg", DocType.PHOTO, scanTitle(form.category.group))
             val found = scan.labelCandidates()

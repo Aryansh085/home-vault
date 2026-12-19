@@ -34,6 +34,12 @@ object AppConfig {
     /** Days between automatic backups. */
     const val AUTO_BACKUP_EVERY_DAYS = 7L
 
+    /**
+     * Files in the vault that no record refers to (a photo taken for an item that was never saved…) are
+     * deleted at start-up once they are this many days old.
+     */
+    const val VAULT_ORPHAN_DAYS = 7L
+
     /** How many automatic backups to keep in the folder; older ones are deleted. */
     const val AUTO_BACKUP_KEEP = 3
 

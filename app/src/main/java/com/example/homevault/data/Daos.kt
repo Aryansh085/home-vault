@@ -18,6 +18,12 @@ interface ItemDao {
     @Query("SELECT * FROM items WHERE id = :id")
     suspend fun get(id: Long): Item?
 
+    @Query("SELECT * FROM items")
+    suspend fun allOnce(): List<Item>
+
+    @Query("UPDATE items SET photoPath = :path WHERE id = :id")
+    suspend fun setPhotoPath(id: Long, path: String)
+
     @Insert
     suspend fun insert(item: Item): Long
 
@@ -38,6 +44,12 @@ interface DocumentDao {
 
     @Query("SELECT * FROM documents WHERE itemId = :itemId")
     suspend fun forItemOnce(itemId: Long): List<ItemDocument>
+
+    @Query("SELECT * FROM documents")
+    suspend fun allOnce(): List<ItemDocument>
+
+    @Query("UPDATE documents SET filePath = :path WHERE id = :id")
+    suspend fun setFilePath(id: Long, path: String)
 
     @Insert
     suspend fun insert(doc: ItemDocument): Long

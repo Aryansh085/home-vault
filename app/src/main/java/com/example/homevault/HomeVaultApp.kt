@@ -38,7 +38,11 @@ class HomeVaultApp : Application() {
         TaskAlarms.rescheduleAllAsync(this)
         AutoBackup.ensureScheduled(this)
         // Tasks are kept for a month; the daily reminder check also clears them on days the app isn't opened.
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { repository.deleteOldTasks() }
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            repository.deleteOldTasks()
+            // Repairs file paths after a restore, and clears out files nothing uses.
+            runCatching { repository.tidyVault() }
+        }
         keepWidgetCurrent()
     }
 

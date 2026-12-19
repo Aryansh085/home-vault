@@ -104,6 +104,11 @@ class ItemDetailViewModel(private val context: Context, private val repo: Reposi
 
     fun claimPackHandled() { claimPack.value = ClaimPackState.Idle }
 
+    override fun onCleared() {
+        // Left the page with a capture still waiting for its type: it was never saved.
+        newDoc.value?.let { File(it.path).delete() }
+    }
+
     /** The screen closes itself once the item flow reports it gone. */
     fun deleteItem() = viewModelScope.launch { state.value.item?.let { repo.deleteItem(it) } }
 }
