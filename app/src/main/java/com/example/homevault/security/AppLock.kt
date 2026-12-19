@@ -2,6 +2,7 @@ package com.example.homevault.security
 
 import android.content.Context
 import android.os.SystemClock
+import com.example.homevault.util.AppConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -31,7 +32,10 @@ class AppLock(context: Context) {
     val locked: StateFlow<Boolean> = _locked
 
     private var backgroundedAt: Long? = null
-    private var expectingReturn = false
+    /** When [expectReturn] was last called (elapsed realtime); null if it wasn't, or has been used up. */
+    private var expectedAt: Long? = null
+    /** The app was left for the camera, a picker… that [expectReturn] announced. */
+    private var leftForExpected = false
 
     /** True while the system unlock prompt is up; the PIN/pattern screen is a separate activity. */
     var promptShowing = false
@@ -56,23 +60,31 @@ class AppLock(context: Context) {
 
     /** Call before opening the camera, a file picker, a viewer… so coming back doesn't lock. */
     fun expectReturn() {
-        expectingReturn = true
+        expectedAt = SystemClock.elapsedRealtime()
+    }
+
+    /** The screen announced by [expectReturn] didn't open after all (e.g. no camera app). */
+    fun cancelExpectReturn() {
+        expectedAt = null
     }
 
     fun onAppBackgrounded() {
         // Leaving for the system's own PIN/pattern screen isn't leaving the app.
         if (promptShowing) return
-        backgroundedAt = SystemClock.elapsedRealtime()
+        val now = SystemClock.elapsedRealtime()
+        backgroundedAt = now
+        // Only a hand-off made just now counts: a stale one must not excuse a later, ordinary exit.
+        leftForExpected = expectedAt?.let { now - it <= AppConfig.EXPECT_RETURN_WINDOW_MS } == true
+        expectedAt = null
     }
 
     fun onAppForegrounded() {
         val since = backgroundedAt ?: return
         backgroundedAt = null
-        if (expectingReturn) {
-            expectingReturn = false
-            return
-        }
-        if (_enabled.value && SystemClock.elapsedRealtime() - since >= _autoLockMs.value) {
+        val away = SystemClock.elapsedRealtime() - since
+        val forExpected = leftForExpected
+        leftForExpected = false
+        if (shouldLockOnReturn(_enabled.value, away, _autoLockMs.value, forExpected)) {
             autoPrompted = false
             _locked.value = true
         }
@@ -82,4 +94,15 @@ class AppLock(context: Context) {
         const val KEY_ON = "enabled"
         const val KEY_AUTO = "auto_lock_ms"
     }
+}
+
+/**
+ * Whether coming back after [awayMs] locks the app. A trip to the camera, a picker or a viewer that the
+ * app started itself doesn't lock, but only for up to [AppConfig.EXPECTED_AWAY_MAX_MS]: past that the
+ * user may have left the phone from inside the other app, so the usual rule applies.
+ */
+fun shouldLockOnReturn(enabled: Boolean, awayMs: Long, autoLockMs: Long, leftForExpected: Boolean): Boolean {
+    if (!enabled) return false
+    if (leftForExpected && awayMs < AppConfig.EXPECTED_AWAY_MAX_MS) return false
+    return awayMs >= autoLockMs
 }

@@ -83,10 +83,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.Duration
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
@@ -94,19 +98,41 @@ import java.util.Locale
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlannerViewModel(private val app: HomeVaultApp, initialDay: Long) : ViewModel() {
     private val dao = app.repository.tasks
-    private val today = LocalDate.now().toEpochDay()
+
+    /** Today's epoch day. The tasks tab stays alive for a long time, so this moves on at midnight. */
+    val today = MutableStateFlow(LocalDate.now().toEpochDay())
 
     val day = MutableStateFlow(initialDay)
+
+    init {
+        viewModelScope.launch {
+            while (true) {
+                val now = LocalDateTime.now()
+                delay(Duration.between(now, now.toLocalDate().plusDays(1).atStartOfDay()).toMillis() + 1_000)
+                refreshToday()
+            }
+        }
+    }
+
+    /** Re-reads the date (at midnight, and on coming back to the screen: the clock or time zone may have changed). */
+    fun refreshToday() {
+        val now = LocalDate.now().toEpochDay()
+        val was = today.value
+        if (now == was) return
+        // Someone looking at "today" keeps looking at today.
+        if (day.value == was) day.value = now
+        today.value = now
+    }
 
     val tasks: StateFlow<List<Task>?> = day.flatMapLatest { dao.observeDay(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Unfinished tasks per day, for the dots on the day strip. */
-    val openPerDay: StateFlow<Map<Long, Int>> = day.map { stripRange(today, it) }.distinctUntilChanged().flatMapLatest { range ->
+    val openPerDay: StateFlow<Map<Long, Int>> = combine(today, day) { t, d -> stripRange(t, d) }.distinctUntilChanged().flatMapLatest { range ->
         dao.observeBetween(range.first, range.last).map { list -> list.filter { !it.done }.groupingBy { it.day }.eachCount() }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
-    val earlier: StateFlow<List<Task>> = dao.observeUnfinishedBefore(today)
+    val earlier: StateFlow<List<Task>> = today.flatMapLatest { dao.observeUnfinishedBefore(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun save(task: Task) = viewModelScope.launch {
@@ -134,7 +160,8 @@ class PlannerViewModel(private val app: HomeVaultApp, initialDay: Long) : ViewMo
     }
 
     fun moveEarlierToToday() = viewModelScope.launch {
-        dao.moveUnfinishedTo(today)
+        refreshToday()
+        dao.moveUnfinishedTo(today.value)
         TaskAlarms.rescheduleAll(app)
     }
 }
@@ -151,8 +178,8 @@ fun stripRange(today: Long, day: Long): LongRange = minOf(today - AppConfig.TASK
 fun PlannerScreen(initialDay: Long?, onBack: (() -> Unit)?, startAdding: Boolean = false) {
     val context = LocalContext.current
     val app = context.applicationContext as HomeVaultApp
-    val today = remember { LocalDate.now().toEpochDay() }
-    val vm = appViewModel { PlannerViewModel(it, initialDay ?: today) }
+    val vm = appViewModel { PlannerViewModel(it, initialDay ?: LocalDate.now().toEpochDay()) }
+    val today by vm.today.collectAsStateWithLifecycle()
     val day by vm.day.collectAsStateWithLifecycle()
     val tasks by vm.tasks.collectAsStateWithLifecycle()
     val openPerDay by vm.openPerDay.collectAsStateWithLifecycle()
@@ -170,6 +197,7 @@ fun PlannerScreen(initialDay: Long?, onBack: (() -> Unit)?, startAdding: Boolean
     var exact by remember { mutableStateOf(TaskAlarms.canBeExact(context)) }
     var notificationsOn by remember { mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled()) }
     LifecycleResumeEffect(Unit) {
+        vm.refreshToday()
         exact = TaskAlarms.canBeExact(context)
         notificationsOn = NotificationManagerCompat.from(context).areNotificationsEnabled()
         onPauseOrDispose {}
@@ -215,11 +243,12 @@ fun PlannerScreen(initialDay: Long?, onBack: (() -> Unit)?, startAdding: Boolean
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = {
-                    if (day < today) {
+                    vm.refreshToday()
+                    if (day < vm.today.value) {
                         // The day has passed: say so, and offer a day that works.
                         scope.launch {
                             val r = snackbar.showSnackbar(PAST_DATE_MESSAGE, "Go to today", withDismissAction = true)
-                            if (r == SnackbarResult.ActionPerformed) vm.day.value = today
+                            if (r == SnackbarResult.ActionPerformed) vm.day.value = vm.today.value
                         }
                     } else {
                         adding = true

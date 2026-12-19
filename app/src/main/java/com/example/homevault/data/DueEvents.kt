@@ -14,7 +14,11 @@ enum class DueKind(val label: String, val settingLabel: String, val defaultLead:
     SERVICE("Service due", "Service due", 7),
 }
 
-/** One upcoming date the user should hear about. [key] is stable for the same event and date. */
+/**
+ * One upcoming date the user should hear about. [key] is stable for the same event and date, or, for a
+ * service due by distance, for the same next-due reading: its date is only a projection that moves with
+ * every odometer reading, and Done, Snooze and "already notified" must not be lost when it does.
+ */
 data class DueEvent(
     val kind: DueKind,
     val itemId: Long,
@@ -27,7 +31,7 @@ data class DueEvent(
     /** …and the latest reading known, if any. */
     val lastKm: Int? = null,
 ) {
-    val key: String get() = "${kind.name}:$itemId:$date"
+    val key: String get() = if (dueKm != null) "${kind.name}:$itemId:km$dueKm" else "${kind.name}:$itemId:$date"
 }
 
 /**

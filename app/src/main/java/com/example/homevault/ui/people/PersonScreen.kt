@@ -1,5 +1,8 @@
 package com.example.homevault.ui.people
 
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+
 import com.example.homevault.data.vehicleRef
 import com.example.homevault.data.vehiclePaperKind
 import com.example.homevault.data.vehicleFolder
@@ -292,6 +295,10 @@ class PersonViewModel(private val repo: Repository, startName: String, private v
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** A vehicle's folder whose vehicle has been deleted: the screen closes itself, like the item's page. */
+    val vehicleGone: StateFlow<Boolean> = (vehicleId?.let { id -> repo.items.observe(id).map { it == null } } ?: flowOf(false))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     /** Where new papers are filed: the person's name, or the vehicle's registration number. */
     private suspend fun holder(): String = vehicleId?.let { id -> repo.items.get(id)?.let(::vehicleRef) } ?: name
 
@@ -333,12 +340,17 @@ class PersonViewModel(private val repo: Repository, startName: String, private v
 
     /**
      * The paper to save into. Picking "Aadhaar card" again for the same person reuses the one already there,
-     * filling in the number and details if new ones were typed.
+     * filling in the number and details if new ones were typed. A renewal (see [isRenewal]) gets a paper of
+     * its own instead, so a new PUC doesn't overwrite the old one.
      */
     private suspend fun paperFor(t: AddTarget.NewPaper): Long {
         val number = t.input.number.trim()
         val details = t.input.notes.trim()
-        val same = person.value?.papers?.firstOrNull { it.item.name.equals(t.name, ignoreCase = true) }?.item
+        val same = person.value?.papers
+            ?.map { it.item }
+            ?.filter { it.name.equals(t.name, ignoreCase = true) }
+            ?.maxByOrNull { it.warrantyUntil ?: Long.MIN_VALUE }
+            ?.takeUnless { isRenewal(it, t.input.expiry) }
         if (same == null) {
             return repo.items.insert(
                 Item(name = t.name, category = t.category, location = holder(), serialNumber = number, notes = details, warrantyUntil = t.input.expiry),
@@ -395,6 +407,8 @@ fun PersonScreen(
     val presets = if (isVehicle) VehicleDocPresets else DocPresets
     val app = LocalContext.current.applicationContext as HomeVaultApp
     val person by vm.person.collectAsStateWithLifecycle()
+    val vehicleGone by vm.vehicleGone.collectAsStateWithLifecycle()
+    LaunchedEffect(vehicleGone) { if (vehicleGone) onBack() }
     val lead by app.prefs.leadDays.collectAsStateWithLifecycle()
     val unassigned = !isVehicle && personKey(startName).isEmpty()
     // The folder's name: the person's, or the vehicle's (it can be renamed on the vehicle's page).

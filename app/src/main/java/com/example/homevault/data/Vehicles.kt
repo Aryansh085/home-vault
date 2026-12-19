@@ -60,3 +60,20 @@ fun vehicleFolder(vehicle: Item, items: List<Item>): VehicleFolder {
 /** Registration numbers (or names) of the vehicles saved, for one-tap choices on vehicle papers. */
 fun knownVehicles(items: List<Item>): List<String> =
     items.filter { it.category.group == Group.VEHICLE }.map { vehicleRef(it) }.filter { it.isNotEmpty() }.distinctBy { plateKey(it) }
+
+/**
+ * The papers to re-file when a vehicle is edited from [old] to [new]: papers are linked by registration
+ * number or name only, so changing either would otherwise cut them loose. Each paper that belonged to
+ * [old] and no longer matches [new] is moved under the new [vehicleRef]. A paper that also belongs to
+ * another saved vehicle (two vehicles sharing a name) is left alone: it can't be told whose it is.
+ */
+fun refiledPapers(old: Item, new: Item, items: List<Item>): List<Item> {
+    if (old.category.group != Group.VEHICLE || new.category.group != Group.VEHICLE) return emptyList()
+    val ref = vehicleRef(new)
+    if (ref.isEmpty()) return emptyList()
+    val others = items.filter { it.category.group == Group.VEHICLE && it.id != old.id }
+    return items
+        .filter { belongsToVehicle(it, old) && !belongsToVehicle(it, new) }
+        .filter { p -> others.none { belongsToVehicle(p, it) } }
+        .map { it.copy(location = ref) }
+}

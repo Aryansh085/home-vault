@@ -130,7 +130,7 @@ fun ItemEditScreen(itemId: Long, onDone: (Long?) -> Unit, onOpenPeople: () -> Un
     val invoicePicker = rememberFilePicker { vm.scanInvoiceFrom(it) }
 
     val save: () -> Unit = { scope.launch { vm.save()?.let(onDone) } }
-    val canSave = vm.loaded && vm.busy == null
+    val canSave = vm.loaded && vm.busy == null && !vm.saving
 
     Scaffold(
         topBar = {

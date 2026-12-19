@@ -136,7 +136,8 @@ class BackupManager(private val app: HomeVaultApp) {
             var summary: BackupSummary? = null
             var sawDb = false
             var sawPrefs = false
-            ZipInputStream(BackupCrypto.decrypt(raw, header, password)).use { zip ->
+            val plain = BackupCrypto.decrypt(raw, header, password)
+            ZipInputStream(plain).use { zip ->
                 while (true) {
                     val e = zip.nextEntry ?: break
                     when {
@@ -157,7 +158,10 @@ class BackupManager(private val app: HomeVaultApp) {
                     zip.closeEntry()
                 }
                 // Read to the authenticated end so a cut-short file is caught here, not after restoring.
-                while (zip.read() != -1) Unit
+                // This must drain the decrypting stream itself: once the last entry is read, the zip
+                // stream reports the end without reading any further.
+                val rest = ByteArray(8 * 1024)
+                while (plain.read(rest) != -1) Unit
             }
             val s = summary ?: throw BadBackupException("This backup file is damaged.")
             if (!sawDb || !sawPrefs) throw BadBackupException("This backup file is damaged.")

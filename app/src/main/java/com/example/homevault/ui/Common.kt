@@ -325,6 +325,7 @@ fun rememberCamera(prefix: String, onPhoto: (File) -> Unit): () -> Unit {
         try {
             launcher.launch(app.repository.shareableUri(file))
         } catch (e: ActivityNotFoundException) {
+            app.lock.cancelExpectReturn()
             pendingPath = null
             file.delete()
             Toast.makeText(context, "No camera app found", Toast.LENGTH_SHORT).show()
@@ -359,6 +360,7 @@ fun openFile(context: Context, file: File, mime: String) {
     try {
         context.startActivity(intent)
     } catch (e: ActivityNotFoundException) {
+        app.lock.cancelExpectReturn()
         Toast.makeText(context, "No app can open this file", Toast.LENGTH_SHORT).show()
     }
 }

@@ -55,6 +55,15 @@ object AppConfig {
         300_000L to "5 minutes",
     )
 
+    /**
+     * Opening the camera, a file picker or a viewer from inside the app doesn't lock it on return, if the
+     * app is left within this long of asking (so a hand-off that never happened can't excuse a later exit)…
+     */
+    const val EXPECT_RETURN_WINDOW_MS = 5_000L
+
+    /** …and the user is back within this long. Longer away than this, the normal "Lock after" applies. */
+    const val EXPECTED_AWAY_MAX_MS = 10 * 60_000L
+
     // ---- Display ------------------------------------------------------------------------------
 
     /** How much bigger text gets with Settings → Appearance → Larger text (1.15 = 15% larger). */

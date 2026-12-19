@@ -1,6 +1,7 @@
 package com.example.homevault.ui.items
 
 import com.example.homevault.data.knownVehicles
+import com.example.homevault.data.refiledPapers
 import com.example.homevault.util.AppConfig
 import android.content.Context
 import android.net.Uri
@@ -59,6 +60,9 @@ class ItemEditViewModel(
     var loaded by mutableStateOf(itemId == 0L)
         private set
     var busy by mutableStateOf<String?>(null)
+        private set
+    /** A save is running or has finished: a second tap on Save must not insert the item again. */
+    var saving by mutableStateOf(false)
         private set
     var message by mutableStateOf<String?>(null)
     var candidates by mutableStateOf<List<Candidate>?>(null)
@@ -165,11 +169,22 @@ class ItemEditViewModel(
 
     /** Returns the item id, or null if the form isn't valid yet. */
     suspend fun save(): Long? {
+        if (saving) return null
         val f = form
         if (f.name.isBlank()) {
             message = "Give the item a name first."
             return null
         }
+        saving = true
+        try {
+            return write(f)
+        } catch (t: Throwable) {
+            saving = false // let the user try again
+            throw t
+        }
+    }
+
+    private suspend fun write(f: ItemForm): Long {
         val base = original ?: Item(name = "")
         val item = base.copy(
             name = f.name.trim(), category = f.category, brand = f.brand.trim(), model = f.model.trim(),
@@ -178,6 +193,8 @@ class ItemEditViewModel(
             notes = f.notes.trim(), photoPath = f.photoPath, remindDays = f.remindDays,
         )
         val id = if (item.id == 0L) repo.items.insert(item) else item.id.also { repo.items.upsert(item) }
+        // A vehicle's papers follow it when its registration number or name changes.
+        original?.let { old -> refiledPapers(old, item, repo.items.observeAll().first()).forEach { repo.items.upsert(it) } }
         pending.forEach { repo.documents.insert(ItemDocument(itemId = id, type = it.type, title = it.title, filePath = it.path, mimeType = it.mime)) }
         original?.photoPath?.takeIf { it != f.photoPath }?.let { repo.deleteFile(it) }
         saved = true

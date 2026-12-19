@@ -23,6 +23,16 @@ fun personKey(name: String): String = name.trim().lowercase()
 val Category.isPersonalInsurance: Boolean
     get() = this == Category.HEALTH_INSURANCE || this == Category.LIFE_INSURANCE || this == Category.TRAVEL_INSURANCE
 
+/**
+ * Whether adding [newExpiry] to a paper of the same name is a renewal (a new PUC, a renewed policy or
+ * passport) rather than more details for the one already saved: both have a validity date and the new
+ * one runs later. A renewal is saved as its own paper, so the old one keeps its number, date and pages.
+ */
+fun isRenewal(existing: Item, newExpiry: Long?): Boolean {
+    val old = existing.warrantyUntil ?: return false
+    return newExpiry != null && newExpiry > old
+}
+
 /** Whether an item belongs in Family documents at all. */
 val Item.isFamilyPaper: Boolean
     get() = (category.group == Group.DOCUMENT && category != Category.VEHICLE_PAPERS) || category.isPersonalInsurance
